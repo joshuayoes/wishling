@@ -1,3 +1,4 @@
+import { useFrame } from '@react-three/fiber';
 import { type MutableRefObject, useRef } from 'react';
 import * as THREE from 'three';
 
@@ -11,6 +12,13 @@ import { SkyAndMeadow } from './environment/SkyAndMeadow';
 import { YardProps } from './environment/YardProps';
 import { type OrbitControllerState } from './orbitState';
 import { FpsProbe, type PipCondition, type SceneCameraMode, type ScenePhase } from './pipCondition';
+import { setYardBridge } from './yardBridge';
+import {
+  createInitialYardInteractionState,
+  playLevelFor,
+  type YardHapticKind,
+  type YardInteractionState,
+} from './yardInteractionState';
 
 interface PipBackyardSceneProps {
   orbitRef: MutableRefObject<OrbitControllerState>;
@@ -20,6 +28,8 @@ interface PipBackyardSceneProps {
   onFps?: (framesPerSecond: number) => void;
   /** 'egg' shows the unhatched egg instead of Pip (setup flow). */
   phase?: ScenePhase;
+  /** Haptics must fire natively: the scene runs in a WebView, where expo-haptics is a no-op. */
+  onHaptic?: (kind: YardHapticKind) => void;
 }
 
 export function PipBackyardScene({
@@ -29,10 +39,13 @@ export function PipBackyardScene({
   cameraMode,
   onFps,
   phase = 'pet',
+  onHaptic,
 }: PipBackyardSceneProps) {
   const ballStateRef = useRef(createInitialBallState());
   const isSproutWateredRef = useRef(false);
   const pipFocusRef = useRef(new THREE.Vector3(-0.14, 0.55, 2.18));
+  // Shared interaction state: apples, tire swing, gate, petting, and active drag target
+  const yardStateRef = useRef(createInitialYardInteractionState());
 
   return (
     <>
@@ -69,7 +82,12 @@ export function PipBackyardScene({
       {/* Full 360-degree environment */}
       <SkyAndMeadow />
       <CottageHouse />
-      <YardProps ballStateRef={ballStateRef} isSproutWateredRef={isSproutWateredRef} />
+      <YardProps
+        ballStateRef={ballStateRef}
+        isSproutWateredRef={isSproutWateredRef}
+        yardStateRef={yardStateRef}
+      />
+      <YardBridgeSync conditionRef={conditionRef} phase={phase} onHaptic={onHaptic} yardStateRef={yardStateRef} />
 
       {/* Pip — independent animated wandering pet entity (its egg before hatching, its grave after) */}
       {phase === 'egg' ? (
@@ -80,6 +98,7 @@ export function PipBackyardScene({
         <PipEntity
           ballStateRef={ballStateRef}
           isSproutWateredRef={isSproutWateredRef}
+          yardStateRef={yardStateRef}
           onHudUpdate={onHudUpdate}
           conditionRef={conditionRef}
           focusRef={pipFocusRef}
@@ -87,4 +106,26 @@ export function PipBackyardScene({
       )}
     </>
   );
+}
+
+/** Keeps the yard bridge's haptic sink and play level in step with Pip's condition every frame. */
+function YardBridgeSync({
+  conditionRef,
+  phase,
+  onHaptic,
+  yardStateRef,
+}: {
+  yardStateRef: MutableRefObject<YardInteractionState>;
+  conditionRef?: MutableRefObject<PipCondition>;
+  phase: ScenePhase;
+  onHaptic?: (kind: YardHapticKind) => void;
+}) {
+  useFrame(() => {
+    setYardBridge({
+      onHaptic,
+      yardState: yardStateRef.current,
+      playLevel: playLevelFor(phase, conditionRef?.current),
+    });
+  });
+  return null;
 }

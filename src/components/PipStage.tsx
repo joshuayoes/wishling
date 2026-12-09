@@ -3,6 +3,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { SceneCondition } from '@/domain/wishling';
 import type { SceneCameraMode, ScenePhase } from '@/scene/pipCondition';
+import type { YardHapticKind } from '@/scene/yardInteractionState';
+import { haptics } from '@/services/haptics';
 
 import PipStageDom from './PipStageDom';
 
@@ -38,6 +40,7 @@ export function PipStage({ condition, cameraMode, phase = 'pet', showHud = false
         safeTop={insets.top}
         safeBottom={insets.bottom}
         onFps={onFps ? async (framesPerSecond: number) => onFps(framesPerSecond) : undefined}
+        onHaptic={async (kind: YardHapticKind) => haptics.yard(kind)}
         dom={{
           style: styles.webView,
           scrollEnabled: false,

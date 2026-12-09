@@ -1,5 +1,7 @@
 import * as Haptics from 'expo-haptics';
 
+import type { YardHapticKind } from '@/scene/yardInteractionState';
+
 /**
  * Every haptic pattern in the app, in one place so they're easy to tune on a real phone.
  * selectionAsync() is too faint on device, so taps use real impacts.
@@ -33,6 +35,24 @@ export const haptics = {
 
   /** A stop-wish slip. */
   slip: () => void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning),
+
+  /** Yard play (from the 3D scene). Play is cosmetic, so these stay lighter than the life beats. */
+  yard: (kind: YardHapticKind) => {
+    switch (kind) {
+      case 'petTick':
+        return void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      case 'tap':
+        return void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      case 'ballThrow':
+        return void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid);
+      case 'swingPush':
+        return void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+      case 'appleDrop':
+        return void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+      case 'pipEats':
+        return void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    }
+  },
 
   /** Death: three heavy beats, then the heart stops. */
   heartbeatStop: async () => {

@@ -163,9 +163,9 @@ function DistantNeighborHouse() {
 }
 
 export function SkyAndMeadow() {
-  const { skyGeom, hillGeoms } = useMemo(() => {
+  const { skyGeom, meadowGeom, hillGeoms } = useMemo(() => {
     // Vertex-colored sky dome for a crisp N64 zenith-to-horizon gradient
-    const sphere = new THREE.SphereGeometry(42, 16, 12);
+    const sphere = new THREE.SphereGeometry(54, 24, 16);
     const pos = sphere.attributes.position;
     const colors = new Float32Array(pos.count * 3);
     const topColor = new THREE.Color('#5a98f2');
@@ -204,27 +204,34 @@ export function SkyAndMeadow() {
       }),
     }));
 
-    return { skyGeom: sphere, hillGeoms: hills };
+    const meadowPlane = new THREE.PlaneGeometry(68, 68, 28, 28);
+    meadowPlane.rotateX(-Math.PI / 2);
+    const meadow = createFacetedGeometry(meadowPlane, 0x7aa846, {
+      variance: 0.03,
+      seed: 707,
+    });
+
+    return { skyGeom: sphere, meadowGeom: meadow, hillGeoms: hills };
   }, []);
 
   useEffect(() => {
     return () => {
       skyGeom.dispose();
+      meadowGeom.dispose();
       hillGeoms.forEach((h) => h.geom.dispose());
     };
-  }, [skyGeom, hillGeoms]);
+  }, [skyGeom, meadowGeom, hillGeoms]);
 
   return (
     <group>
       {/* Sky dome */}
-      <mesh geometry={skyGeom}>
-        <meshBasicMaterial vertexColors side={THREE.BackSide} fog={false} />
+      <mesh geometry={skyGeom} renderOrder={-1}>
+        <meshBasicMaterial vertexColors side={THREE.BackSide} fog={false} depthWrite={false} />
       </mesh>
 
       {/* Surrounding green meadow floor */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.04, 0]} receiveShadow>
-        <planeGeometry args={[86, 86]} />
-        <meshLambertMaterial color="#7aa846" />
+      <mesh geometry={meadowGeom} position={[0, -0.04, 0]} receiveShadow>
+        <meshLambertMaterial vertexColors flatShading />
       </mesh>
 
       {/* Low-poly distant hills */}

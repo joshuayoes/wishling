@@ -10,7 +10,7 @@ type ConditionPreset = { label: string; condition: PipCondition };
 const PRESETS: Array<ConditionPreset> = [
   { label: 'Thriving', condition: { hunger: 0, isDead: false } },
   { label: 'Hungry', condition: { hunger: 0.3, isDead: false } },
-  { label: 'Starving', condition: { hunger: 0.55, isDead: false } },
+  { label: 'Starving', condition: { hunger: 0.7, isDead: false } },
   { label: 'Dying', condition: { hunger: 0.85, isDead: false } },
   { label: 'Dead', condition: { hunger: 1, isDead: true } },
 ];

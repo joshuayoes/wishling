@@ -23,6 +23,8 @@ import {
   resetOrbitTarget,
 } from '@/scene/orbitState';
 import { PipBackyardScene } from '@/scene/PipBackyardScene';
+import { isToyDragActive } from '@/scene/yardBridge';
+import type { YardHapticKind } from '@/scene/yardInteractionState';
 
 import { PipHud } from './PipHud';
 
@@ -38,6 +40,8 @@ const getServerSnapshot = () => false;
 
 type PipSceneViewProps = {
   conditionRef?: MutableRefObject<PipCondition>;
+  /** Yard-play haptics, forwarded to native (expo-haptics does nothing inside the WebView). */
+  onHaptic?: (kind: YardHapticKind) => void;
   cameraMode?: SceneCameraMode;
   onFps?: (framesPerSecond: number) => void;
   phase?: ScenePhase;
@@ -45,7 +49,14 @@ type PipSceneViewProps = {
   showHud?: boolean;
 };
 
-export function PipSceneView({ conditionRef, cameraMode, onFps, phase, showHud = true }: PipSceneViewProps = {}) {
+export function PipSceneView({
+  conditionRef,
+  cameraMode,
+  onFps,
+  phase,
+  showHud = true,
+  onHaptic,
+}: PipSceneViewProps = {}) {
   // Idiomatic React 19 SSR-safe client hydration check (avoids WebGL mounting during Expo web SSR)
   const isClient = useSyncExternalStore(
     subscribeNoop,
@@ -100,6 +111,8 @@ export function PipSceneView({ conditionRef, cameraMode, onFps, phase, showHud =
 
     const onPointerDown = (e: PointerEvent) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
+      // A finger on Pip or a toy drags that, not the camera (and must keep its pointer capture).
+      if (isToyDragActive()) return;
       activePointerId = e.pointerId;
       lastX = e.clientX;
       lastY = e.clientY;
@@ -115,6 +128,7 @@ export function PipSceneView({ conditionRef, cameraMode, onFps, phase, showHud =
 
     const onPointerMove = (e: PointerEvent) => {
       if (activePointerId !== e.pointerId) return;
+      if (isToyDragActive()) return;
       const dx = e.clientX - lastX;
       const dy = e.clientY - lastY;
       lastX = e.clientX;
@@ -223,6 +237,7 @@ export function PipSceneView({ conditionRef, cameraMode, onFps, phase, showHud =
         cameraMode={cameraMode}
         onFps={onFps}
         phase={phase}
+        onHaptic={onHaptic}
       />
     </Canvas>
   ) : (

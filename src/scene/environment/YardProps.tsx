@@ -1,4 +1,4 @@
-import { useFrame } from '@react-three/fiber';
+import { type ThreeEvent, useFrame } from '@react-three/fiber';
 import { type MutableRefObject, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 
@@ -10,10 +10,65 @@ import {
   createSidewalkTexture,
   createWoodPlankTexture,
 } from '../n64Utils';
+import {
+  capturePointer,
+  isPrimaryPress,
+  projectRayToPlane,
+  releasePointer,
+} from '../pointerUtils';
+import { canInteract, canPlayHard, yardHaptic } from '../yardBridge';
+import {
+  APPLE_RADIUS,
+  APPLE_TAPS_TO_DROP,
+  INITIAL_APPLE_LOCAL_POSITIONS,
+  TIRE_ROPE_LENGTH,
+  TIRE_SWING_PIVOT,
+  TREE_WORLD_POS,
+  type YardInteractionState,
+} from '../yardInteractionState';
 
 interface YardPropsComponentProps {
   ballStateRef: MutableRefObject<BeachBallState>;
   isSproutWateredRef: MutableRefObject<boolean>;
+  yardStateRef: MutableRefObject<YardInteractionState>;
+}
+
+const tempSeatVec = new THREE.Vector3();
+
+const APPLE_LANDING_TARGETS: ReadonlyArray<readonly [number, number]> = [
+  [-1.62, 2.32],
+  [-1.18, 2.52],
+  [-0.78, 2.24],
+];
+
+const APPLE_MIN_X = -2.2;
+const APPLE_MAX_X = 1.45;
+const APPLE_MIN_Z = 1.3;
+const APPLE_MAX_Z = 2.95;
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
+
+function pushOutOfCircle(
+  x: number,
+  z: number,
+  cx: number,
+  cz: number,
+  radius: number
+): [number, number] {
+  const dx = x - cx;
+  const dz = z - cz;
+  const distSq = dx * dx + dz * dz;
+  if (distSq < radius * radius) {
+    const dist = Math.sqrt(distSq);
+    if (dist < 0.0001) {
+      return [cx + radius, cz];
+    }
+    const scale = radius / dist;
+    return [cx + dx * scale, cz + dz * scale];
+  }
+  return [x, z];
 }
 
 /**
@@ -154,15 +209,47 @@ function PicketFenceRun({
 }
 
 /**
- * Sage-green arched wooden garden gate on the front-right with iron hinges & slide latch.
+ * Sage-green arched wooden garden gate on the front-right with hinged door & slide latch.
  */
-function GardenGate({ position }: { position: [number, number, number] }) {
+function GardenGate({
+  position,
+  yardStateRef,
+}: {
+  position: [number, number, number];
+  yardStateRef: MutableRefObject<YardInteractionState>;
+}) {
+  const gateDoorPivotRef = useRef<THREE.Group>(null);
+  const latchRef = useRef<THREE.Mesh>(null);
   const slatHeights = [0.96, 1.1, 1.18, 1.2, 1.18, 1.1, 0.96];
   const slatWidth = 0.21;
 
+  useFrame((_, delta) => {
+    const safeDt = Math.min(delta, 0.05);
+    const gate = yardStateRef.current.gate;
+    const targetAngle = gate.isOpen ? -1.42 : 0;
+    const targetLatch = gate.isOpen ? 1 : 0;
+
+    gate.currentAngle = THREE.MathUtils.damp(gate.currentAngle, targetAngle, 6.5, safeDt);
+    gate.latchOpen = THREE.MathUtils.damp(gate.latchOpen, targetLatch, 12, safeDt);
+
+    if (gateDoorPivotRef.current) {
+      gateDoorPivotRef.current.rotation.y = gate.currentAngle;
+    }
+    if (latchRef.current) {
+      latchRef.current.position.x = -0.1 - gate.latchOpen * 0.12;
+    }
+  });
+
+  const handleToggleGate = (event: ThreeEvent<PointerEvent>) => {
+    if (!isPrimaryPress(event) || !canInteract()) return;
+    event.stopPropagation();
+    yardStateRef.current.gate.isOpen = !yardStateRef.current.gate.isOpen;
+    yardHaptic('tap');
+  };
+
   return (
     <group position={position}>
-      {/* Left and right heavy fence gate posts */}
+      {/* Left and right heavy fence gate posts (fixed) */}
       <mesh position={[-0.86, 0.56, 0]} castShadow receiveShadow>
         <boxGeometry args={[0.2, 1.16, 0.2]} />
         <meshLambertMaterial color="#b77b3f" flatShading />
@@ -172,57 +259,377 @@ function GardenGate({ position }: { position: [number, number, number] }) {
         <meshLambertMaterial color="#b77b3f" flatShading />
       </mesh>
 
-      {/* Sage-green vertical slats forming an arched silhouette */}
-      {slatHeights.map((h, i) => {
-        const x = (i - 3) * 0.225;
-        return (
-          <mesh key={i} position={[x, h / 2 + 0.04, 0.02]} castShadow receiveShadow>
-            <boxGeometry args={[slatWidth, h, 0.09]} />
-            <meshLambertMaterial color={i % 2 === 0 ? '#85a65d' : '#7c9d55'} flatShading />
+      {/* Hinged gate door pivoting from the left hinge post */}
+      <group ref={gateDoorPivotRef} position={[-0.76, 0, 0.02]} onPointerDown={handleToggleGate}>
+        {/* Sage-green vertical slats forming an arched silhouette */}
+        {slatHeights.map((h, i) => {
+          const x = (i - 3) * 0.225;
+          return (
+            <mesh key={i} position={[x + 0.76, h / 2 + 0.04, 0]} castShadow receiveShadow>
+              <boxGeometry args={[slatWidth, h, 0.09]} />
+              <meshLambertMaterial color={i % 2 === 0 ? '#85a65d' : '#7c9d55'} flatShading />
+            </mesh>
+          );
+        })}
+
+        {/* Gate cross braces */}
+        <mesh position={[0.76, 0.34, 0.05]} castShadow>
+          <boxGeometry args={[1.56, 0.13, 0.06]} />
+          <meshLambertMaterial color="#73944e" flatShading />
+        </mesh>
+        <mesh position={[0.76, 0.82, 0.05]} castShadow>
+          <boxGeometry args={[1.56, 0.13, 0.06]} />
+          <meshLambertMaterial color="#73944e" flatShading />
+        </mesh>
+
+        {/* Dark iron strap hinges (left side) */}
+        <mesh position={[0.12, 0.82, 0.09]} castShadow>
+          <boxGeometry args={[0.42, 0.12, 0.05]} />
+          <meshLambertMaterial color="#4b4b53" flatShading />
+        </mesh>
+        <mesh position={[0.12, 0.34, 0.09]} castShadow>
+          <boxGeometry args={[0.42, 0.12, 0.05]} />
+          <meshLambertMaterial color="#4b4b53" flatShading />
+        </mesh>
+
+        {/* Dark iron slide latch (right side) */}
+        <group position={[1.38, 0.62, 0.1]}>
+          <mesh castShadow>
+            <boxGeometry args={[0.38, 0.12, 0.06]} />
+            <meshLambertMaterial color="#4a4a52" flatShading />
           </mesh>
-        );
-      })}
-
-      {/* Gate cross braces */}
-      <mesh position={[0, 0.34, 0.07]} castShadow>
-        <boxGeometry args={[1.56, 0.13, 0.06]} />
-        <meshLambertMaterial color="#73944e" flatShading />
-      </mesh>
-      <mesh position={[0, 0.82, 0.07]} castShadow>
-        <boxGeometry args={[1.56, 0.13, 0.06]} />
-        <meshLambertMaterial color="#73944e" flatShading />
-      </mesh>
-
-      {/* Dark iron strap hinges (left side) */}
-      <mesh position={[-0.64, 0.82, 0.11]} castShadow>
-        <boxGeometry args={[0.42, 0.12, 0.05]} />
-        <meshLambertMaterial color="#4b4b53" flatShading />
-      </mesh>
-      <mesh position={[-0.64, 0.34, 0.11]} castShadow>
-        <boxGeometry args={[0.42, 0.12, 0.05]} />
-        <meshLambertMaterial color="#4b4b53" flatShading />
-      </mesh>
-
-      {/* Dark iron slide latch (right side) */}
-      <group position={[0.62, 0.62, 0.12]}>
-        <mesh castShadow>
-          <boxGeometry args={[0.38, 0.12, 0.06]} />
-          <meshLambertMaterial color="#4a4a52" flatShading />
-        </mesh>
-        <mesh position={[-0.1, 0.02, 0.05]} castShadow>
-          <cylinderGeometry args={[0.045, 0.045, 0.08, 6]} />
-          <meshLambertMaterial color="#37373e" flatShading />
-        </mesh>
+          <mesh ref={latchRef} position={[-0.1, 0.02, 0.05]} castShadow>
+            <cylinderGeometry args={[0.045, 0.045, 0.08, 6]} />
+            <meshLambertMaterial color="#37373e" flatShading />
+          </mesh>
+        </group>
       </group>
     </group>
   );
 }
 
 /**
- * Iconic faceted N64 apple tree with 3 red apples, base rock, and swaying tire swing.
+ * World-space interactive apples that shake on tap, drop onto the lawn, roll/drag, get eaten, and regrow.
  */
-function AppleTreeAndSwing() {
+function InteractiveApples({
+  yardStateRef,
+}: {
+  yardStateRef: MutableRefObject<YardInteractionState>;
+}) {
+  const appleGroupRefs = useRef<Array<THREE.Group | null>>([null, null, null]);
+  const regrowScalesRef = useRef<Array<number>>([1, 1, 1]);
+
+  const appleGeom = useMemo(() => {
+    return createFacetedGeometry(new THREE.IcosahedronGeometry(APPLE_RADIUS, 1), 0xd93f32, {
+      variance: 0.07,
+      seed: 415,
+      topTintHex: 0xf25c46,
+      bottomTintHex: 0x9e251f,
+    });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      appleGeom.dispose();
+    };
+  }, [appleGeom]);
+
+  useFrame(({ clock }, delta) => {
+    const safeDt = Math.min(delta, 0.05);
+    const t = clock.getElapsedTime();
+    const apples = yardStateRef.current.apples;
+
+    for (let i = 0; i < apples.length; i++) {
+      const apple = apples[i];
+      const group = appleGroupRefs.current[i];
+
+      if (apple.status === 'hanging') {
+        regrowScalesRef.current[i] = THREE.MathUtils.damp(regrowScalesRef.current[i], 1, 5.5, safeDt);
+        const baseScale = regrowScalesRef.current[i];
+
+        let rotX = 0;
+        let rotZ = Math.sin(t * 1.8 + i * 1.3) * 0.04;
+        let scaleX = baseScale;
+        let scaleY = baseScale;
+        let scaleZ = baseScale;
+
+        if (apple.shakeTimer > 0) {
+          apple.shakeTimer = Math.max(0, apple.shakeTimer - safeDt);
+          const shakeAmp = (apple.shakeTimer / 0.45) * 0.4;
+          rotZ = Math.sin(t * 42 + i * 2.1) * shakeAmp;
+          rotX = Math.cos(t * 36 + i * 1.7) * shakeAmp * 0.65;
+          const squash = 1 + Math.sin(t * 48) * shakeAmp * 0.2;
+          scaleX = baseScale * squash;
+          scaleY = baseScale / squash;
+          scaleZ = baseScale * squash;
+        }
+
+        if (group) {
+          group.visible = true;
+          group.position.set(apple.x, apple.y, apple.z);
+          group.rotation.set(rotX, 0, rotZ);
+          group.scale.set(scaleX, scaleY, scaleZ);
+        }
+      } else if (apple.status === 'falling') {
+        apple.vy -= 14 * safeDt;
+        apple.x += apple.vx * safeDt;
+        apple.y += apple.vy * safeDt;
+        apple.z += apple.vz * safeDt;
+        apple.rotZ -= apple.vx * safeDt * 3.2;
+        apple.rotX += apple.vz * safeDt * 3.2;
+
+        // Keep fallen apples clear of tree trunk & boulder and inside walkable lawn
+        let [px, pz] = pushOutOfCircle(apple.x, apple.z, -2.55, 0.75, 1.05);
+        [px, pz] = pushOutOfCircle(px, pz, -2.18, 1.38, 0.72);
+        apple.x = clamp(px, APPLE_MIN_X, APPLE_MAX_X);
+        apple.z = clamp(pz, APPLE_MIN_Z, APPLE_MAX_Z);
+
+        if (apple.y <= APPLE_RADIUS) {
+          apple.y = APPLE_RADIUS;
+          if (Math.abs(apple.vy) > 1.2) {
+            apple.vy = Math.abs(apple.vy) * 0.35;
+            apple.vx *= 0.6;
+            apple.vz *= 0.6;
+          } else {
+            apple.status = 'ground';
+            apple.vx = 0;
+            apple.vy = 0;
+            apple.vz = 0;
+          }
+        }
+
+        if (group) {
+          group.visible = true;
+          group.position.set(apple.x, apple.y, apple.z);
+          group.rotation.set(apple.rotX, 0, apple.rotZ);
+          group.scale.setScalar(1);
+        }
+      } else if (apple.status === 'ground') {
+        if (!apple.isGrabbed) {
+          apple.x += apple.vx * safeDt;
+          apple.z += apple.vz * safeDt;
+
+          const friction = Math.exp(-3.4 * safeDt);
+          apple.vx *= friction;
+          apple.vz *= friction;
+          if (Math.hypot(apple.vx, apple.vz) < 0.02) {
+            apple.vx = 0;
+            apple.vz = 0;
+          }
+
+          if (apple.x < APPLE_MIN_X) {
+            apple.x = APPLE_MIN_X;
+            apple.vx = Math.abs(apple.vx) * 0.55;
+          } else if (apple.x > APPLE_MAX_X) {
+            apple.x = APPLE_MAX_X;
+            apple.vx = -Math.abs(apple.vx) * 0.55;
+          }
+          if (apple.z < APPLE_MIN_Z) {
+            apple.z = APPLE_MIN_Z;
+            apple.vz = Math.abs(apple.vz) * 0.55;
+          } else if (apple.z > APPLE_MAX_Z) {
+            apple.z = APPLE_MAX_Z;
+            apple.vz = -Math.abs(apple.vz) * 0.55;
+          }
+
+          let [px, pz] = pushOutOfCircle(apple.x, apple.z, -2.55, 0.75, 1.05);
+          [px, pz] = pushOutOfCircle(px, pz, -2.18, 1.38, 0.72);
+          apple.x = clamp(px, APPLE_MIN_X, APPLE_MAX_X);
+          apple.z = clamp(pz, APPLE_MIN_Z, APPLE_MAX_Z);
+
+          apple.rotZ -= (apple.vx * safeDt) / APPLE_RADIUS;
+          apple.rotX += (apple.vz * safeDt) / APPLE_RADIUS;
+          apple.y = APPLE_RADIUS;
+        }
+
+        if (group) {
+          group.visible = true;
+          group.position.set(apple.x, apple.y, apple.z);
+          group.rotation.set(apple.rotX, 0, apple.rotZ);
+          const targetScale = apple.isGrabbed ? 1.08 : 1.0;
+          const nextScale = THREE.MathUtils.damp(group.scale.x, targetScale, 14, safeDt);
+          group.scale.setScalar(nextScale);
+        }
+      } else if (apple.status === 'beingEaten') {
+        const eatScale = Math.max(0.01, 1 - apple.eatProgress);
+        const crunch = 1 + Math.sin(t * 28 + i) * 0.08;
+        if (group) {
+          group.visible = true;
+          group.position.set(apple.x, apple.y, apple.z);
+          group.rotation.set(
+            apple.rotX + Math.sin(t * 22 + i) * 0.14,
+            0,
+            apple.rotZ + Math.cos(t * 24 + i) * 0.14
+          );
+          group.scale.set(eatScale * crunch, eatScale / crunch, eatScale * crunch);
+        }
+      } else if (apple.status === 'eaten') {
+        if (group) {
+          group.visible = false;
+        }
+        apple.regrowTimer -= safeDt;
+        if (apple.regrowTimer <= 0) {
+          apple.status = 'hanging';
+          apple.tapCount = 0;
+          apple.eatProgress = 0;
+          apple.shakeTimer = 0;
+          apple.isGrabbed = false;
+          apple.vx = 0;
+          apple.vy = 0;
+          apple.vz = 0;
+          apple.rotX = 0;
+          apple.rotZ = 0;
+          apple.x = TREE_WORLD_POS.x + apple.treeLocalPos[0];
+          apple.y = TREE_WORLD_POS.y + apple.treeLocalPos[1];
+          apple.z = TREE_WORLD_POS.z + apple.treeLocalPos[2];
+          regrowScalesRef.current[i] = 0.1;
+        }
+      }
+    }
+  });
+
+  const appleDragRef = useRef<{
+    id: number;
+    lastX: number;
+    lastZ: number;
+    lastT: number;
+    vx: number;
+    vz: number;
+  } | null>(null);
+
+  const handleApplePointerDown = (index: number) => (event: ThreeEvent<PointerEvent>) => {
+    if (!isPrimaryPress(event) || !canInteract()) return;
+    const apple = yardStateRef.current.apples[index];
+    if (!apple) return;
+
+    if (apple.status === 'hanging') {
+      event.stopPropagation();
+      apple.tapCount += 1;
+      apple.shakeTimer = 0.45;
+      if (apple.tapCount < APPLE_TAPS_TO_DROP) {
+        yardHaptic('tap');
+      } else {
+        yardHaptic('appleDrop');
+        apple.status = 'falling';
+        apple.vy = 0.8;
+        const [targetX, targetZ] = APPLE_LANDING_TARGETS[index % APPLE_LANDING_TARGETS.length];
+        const fallHeight = Math.max(0.2, apple.y - APPLE_RADIUS);
+        const fallTime = (0.8 + Math.sqrt(0.64 + 2 * 14 * fallHeight)) / 14;
+        apple.vx = (targetX - apple.x) / (fallTime * 1.12);
+        apple.vz = (targetZ - apple.z) / (fallTime * 1.12);
+      }
+    } else if (apple.status === 'ground') {
+      event.stopPropagation();
+      capturePointer(event);
+      apple.isGrabbed = true;
+      apple.vx = 0;
+      apple.vz = 0;
+      yardStateRef.current.activeDrag = { kind: 'apple', id: apple.id };
+      appleDragRef.current = {
+        id: apple.id,
+        lastX: apple.x,
+        lastZ: apple.z,
+        lastT: Date.now(),
+        vx: 0,
+        vz: 0,
+      };
+      yardHaptic('tap');
+    }
+  };
+
+  // Drag a fallen apple around the lawn (releasing flings it with momentum)
+  const handleApplePointerMove = (index: number) => (event: ThreeEvent<PointerEvent>) => {
+    const drag = appleDragRef.current;
+    const active = yardStateRef.current.activeDrag;
+    if (!drag || active.kind !== 'apple' || active.id !== index) return;
+    const apple = yardStateRef.current.apples[index];
+    if (!apple || apple.status !== 'ground') return;
+    const point = projectRayToPlane(event.ray, APPLE_RADIUS);
+    if (!point) return;
+
+    const now = Date.now();
+    const dt = Math.max(0.008, (now - drag.lastT) / 1000);
+    const nx = clamp(point[0], APPLE_MIN_X, APPLE_MAX_X);
+    const nz = clamp(point[1], APPLE_MIN_Z, APPLE_MAX_Z);
+    drag.vx = drag.vx * 0.55 + ((nx - drag.lastX) / dt) * 0.45;
+    drag.vz = drag.vz * 0.55 + ((nz - drag.lastZ) / dt) * 0.45;
+    apple.rotZ -= (nx - apple.x) / APPLE_RADIUS;
+    apple.rotX += (nz - apple.z) / APPLE_RADIUS;
+    apple.x = nx;
+    apple.z = nz;
+    apple.y = APPLE_RADIUS;
+    drag.lastX = nx;
+    drag.lastZ = nz;
+    drag.lastT = now;
+  };
+
+  const handleApplePointerUp = (index: number) => (event: ThreeEvent<PointerEvent>) => {
+    const drag = appleDragRef.current;
+    const active = yardStateRef.current.activeDrag;
+    if (!drag || active.kind !== 'apple' || active.id !== index) return;
+    const apple = yardStateRef.current.apples[index];
+    if (apple) {
+      if (apple.status === 'ground') {
+        apple.vx = clamp(drag.vx, -4, 4);
+        apple.vz = clamp(drag.vz, -4, 4);
+      }
+      apple.isGrabbed = false;
+    }
+    appleDragRef.current = null;
+    yardStateRef.current.activeDrag = { kind: 'none' };
+    releasePointer(event);
+  };
+
+  return (
+    <group>
+      {INITIAL_APPLE_LOCAL_POSITIONS.map((localPos, i) => (
+        <group
+          key={i}
+          ref={(el) => {
+            appleGroupRefs.current[i] = el;
+          }}
+          position={[
+            TREE_WORLD_POS.x + localPos[0],
+            TREE_WORLD_POS.y + localPos[1],
+            TREE_WORLD_POS.z + localPos[2],
+          ]}
+          onPointerDown={handleApplePointerDown(i)}
+          onPointerMove={handleApplePointerMove(i)}
+          onPointerUp={handleApplePointerUp(i)}>
+          <mesh geometry={appleGeom} castShadow>
+            <meshLambertMaterial vertexColors flatShading />
+          </mesh>
+          <mesh position={[0, 0.28, 0]} rotation={[0, 0, 0.2]}>
+            <cylinderGeometry args={[0.028, 0.032, 0.15, 5]} />
+            <meshLambertMaterial color="#643e24" flatShading />
+          </mesh>
+          <mesh position={[0.1, 0.29, 0.02]} rotation={[0.3, 0.2, -0.5]} scale={[1.35, 0.42, 0.85]}>
+            <octahedronGeometry args={[0.09, 0]} />
+            <meshLambertMaterial color="#67ad3b" flatShading />
+          </mesh>
+          {/* Generous invisible hit-target sphere for effortless mobile taps */}
+          <mesh>
+            <sphereGeometry args={[0.42, 10, 8]} />
+            <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+/**
+ * Iconic faceted N64 apple tree with base rock and interactive swaying tire swing.
+ */
+function AppleTreeAndSwing({
+  yardStateRef,
+}: {
+  yardStateRef: MutableRefObject<YardInteractionState>;
+}) {
   const swingPivotRef = useRef<THREE.Group>(null);
+  const tireSeatAnchorRef = useRef<THREE.Group>(null);
+  const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
+  const swingDragRef = useRef<{ lastAngle: number; lastT: number; vel: number } | null>(null);
 
   const geoms = useMemo(() => {
     const trunk = createFacetedGeometry(new THREE.CylinderGeometry(0.32, 0.52, 2.35, 7), 0x7c4e2e, {
@@ -257,12 +664,6 @@ function AppleTreeAndSwing() {
       bottomTintHex: 0x3f712a,
       displace: 0.07,
     });
-    const apple = createFacetedGeometry(new THREE.IcosahedronGeometry(0.27, 1), 0xd93f32, {
-      variance: 0.07,
-      seed: 415,
-      topTintHex: 0xf25c46,
-      bottomTintHex: 0x9e251f,
-    });
     const tire = createFacetedGeometry(new THREE.TorusGeometry(0.36, 0.14, 6, 10), 0x3b3d46, {
       variance: 0.06,
       seed: 416,
@@ -275,7 +676,7 @@ function AppleTreeAndSwing() {
       topTintHex: 0xb1aeb5,
       bottomTintHex: 0x6a676e,
     });
-    return { trunk, branch, canopyMain, canopyLeft, canopyRight, apple, tire, rock };
+    return { trunk, branch, canopyMain, canopyLeft, canopyRight, tire, rock };
   }, []);
 
   useEffect(() => {
@@ -284,21 +685,109 @@ function AppleTreeAndSwing() {
     };
   }, [geoms]);
 
-  useFrame(({ clock }) => {
+  useFrame(({ clock }, delta) => {
     if (!swingPivotRef.current) return;
+    const safeDt = Math.min(delta, 0.05);
     const t = clock.getElapsedTime();
-    swingPivotRef.current.rotation.z = Math.sin(t * 1.45) * 0.085;
-    swingPivotRef.current.rotation.x = Math.cos(t * 0.95) * 0.04;
+    const swing = yardStateRef.current.tireSwing;
+
+    if (swing.pushImpulse !== 0) {
+      swing.angularVelZ += swing.pushImpulse;
+      swing.pushImpulse = 0;
+    }
+
+    if (swing.phase === 'swinging') {
+      const targetZ = Math.sin(t * 3.4) * 0.48;
+      const targetX = Math.cos(t * 1.7) * 0.14;
+      swing.angleZ = THREE.MathUtils.damp(swing.angleZ, targetZ, 6.5, safeDt);
+      swing.angleX = THREE.MathUtils.damp(swing.angleX, targetX, 6.5, safeDt);
+      swing.angularVelZ = Math.cos(t * 3.4) * 0.48 * 3.4 * 0.35;
+    } else if (swing.isGrabbed) {
+      swing.angleZ = clamp(swing.angleZ, -0.85, 0.85);
+      swing.angleX = THREE.MathUtils.damp(swing.angleX, 0, 5, safeDt);
+    } else {
+      const breezeZ = swing.phase === 'idle' ? Math.sin(t * 1.45) * 0.085 : 0;
+      const breezeX = swing.phase === 'idle' ? Math.cos(t * 0.95) * 0.04 : 0;
+      const restoringAccel = -9.5 * Math.sin(swing.angleZ - breezeZ);
+      swing.angularVelZ += restoringAccel * safeDt;
+      swing.angularVelZ *= Math.exp(-1.35 * safeDt);
+      swing.angleZ = clamp(swing.angleZ + swing.angularVelZ * safeDt, -0.9, 0.9);
+      swing.angleX = THREE.MathUtils.damp(swing.angleX, breezeX, 4, safeDt);
+    }
+
+    swingPivotRef.current.rotation.z = swing.angleZ;
+    swingPivotRef.current.rotation.x = swing.angleX;
+    swingPivotRef.current.updateWorldMatrix(true, false);
+
+    if (tireSeatAnchorRef.current) {
+      tireSeatAnchorRef.current.getWorldPosition(tempSeatVec);
+      swing.seatWorldX = tempSeatVec.x;
+      swing.seatWorldY = tempSeatVec.y;
+      swing.seatWorldZ = tempSeatVec.z;
+    }
   });
 
-  const applePositions: Array<[number, number, number]> = [
-    [-0.25, 2.84, 1.26],
-    [0.44, 3.44, 1.38],
-    [1.18, 2.64, 1.14],
-  ];
+  const handleSwingPointerDown = (event: ThreeEvent<PointerEvent>) => {
+    if (!isPrimaryPress(event) || !canInteract()) return;
+    event.stopPropagation();
+    capturePointer(event);
+    pointerStartRef.current = { x: event.pointer.x, y: event.pointer.y };
+    const swing = yardStateRef.current.tireSwing;
+    yardStateRef.current.activeDrag = { kind: 'swing' };
+    swing.isGrabbed = true;
+    swingDragRef.current = { lastAngle: swing.angleZ, lastT: Date.now(), vel: 0 };
+    yardHaptic('tap');
+  };
+
+  // Pull the tire sideways to swing it; releasing flings it with pendulum momentum
+  const handleSwingPointerMove = (event: ThreeEvent<PointerEvent>) => {
+    const swing = yardStateRef.current.tireSwing;
+    if (yardStateRef.current.activeDrag.kind !== 'swing' || !swing.isGrabbed) return;
+    if (swing.phase === 'swinging') return; // Pip is riding — don't fight the ride
+    const point = projectRayToPlane(event.ray, TIRE_SWING_PIVOT.y - TIRE_ROPE_LENGTH);
+    if (!point) return;
+
+    const pull = clamp((point[0] - TIRE_SWING_PIVOT.x) / TIRE_ROPE_LENGTH, -0.72, 0.72);
+    const targetAngle = Math.asin(pull);
+    const drag = swingDragRef.current;
+    if (drag) {
+      const now = Date.now();
+      const dt = Math.max(0.008, (now - drag.lastT) / 1000);
+      drag.vel = drag.vel * 0.5 + ((targetAngle - drag.lastAngle) / dt) * 0.5;
+      drag.lastAngle = targetAngle;
+      drag.lastT = now;
+    }
+    swing.angleZ = targetAngle;
+  };
+
+  const handleSwingPointerUp = (event: ThreeEvent<PointerEvent>) => {
+    if (yardStateRef.current.activeDrag.kind !== 'swing') return;
+    event.stopPropagation();
+    const start = pointerStartRef.current;
+    pointerStartRef.current = null;
+    const moved = start ? Math.hypot(event.pointer.x - start.x, event.pointer.y - start.y) : 0;
+
+    const swing = yardStateRef.current.tireSwing;
+    swing.isGrabbed = false;
+    yardStateRef.current.activeDrag = { kind: 'none' };
+
+    const drag = swingDragRef.current;
+    swingDragRef.current = null;
+    releasePointer(event);
+
+    if (moved < 0.06) {
+      // A quick tap asks Pip to hop on for a joyful ride — unless Pip is too hungry to play.
+      if (canPlayHard()) {
+        swing.requestRide = true;
+        yardHaptic('swingPush');
+      }
+    } else if (drag && swing.phase !== 'swinging') {
+      swing.angularVelZ = clamp(drag.vel, -4.2, 4.2);
+    }
+  };
 
   return (
-    <group position={[-2.5, 0, 0.72]}>
+    <group position={[TREE_WORLD_POS.x, TREE_WORLD_POS.y, TREE_WORLD_POS.z]}>
       {/* Chunky low-poly trunk */}
       <mesh geometry={geoms.trunk} position={[0, 1.15, 0]} rotation={[0.04, 0.2, -0.08]} castShadow receiveShadow>
         <meshLambertMaterial vertexColors flatShading />
@@ -324,24 +813,7 @@ function AppleTreeAndSwing() {
         <meshLambertMaterial vertexColors flatShading />
       </mesh>
 
-      {/* 3 bright red faceted hanging apples */}
-      {applePositions.map((pos, i) => (
-        <group key={i} position={pos}>
-          <mesh geometry={geoms.apple} castShadow>
-            <meshLambertMaterial vertexColors flatShading />
-          </mesh>
-          <mesh position={[0, 0.28, 0]} rotation={[0, 0, 0.2]}>
-            <cylinderGeometry args={[0.028, 0.032, 0.15, 5]} />
-            <meshLambertMaterial color="#643e24" flatShading />
-          </mesh>
-          <mesh position={[0.1, 0.29, 0.02]} rotation={[0.3, 0.2, -0.5]} scale={[1.35, 0.42, 0.85]}>
-            <octahedronGeometry args={[0.09, 0]} />
-            <meshLambertMaterial color="#67ad3b" flatShading />
-          </mesh>
-        </group>
-      ))}
-
-      {/* Gently swaying tire swing hanging from the overhanging branch */}
+      {/* Interactive tire swing hanging from the overhanging branch */}
       <group ref={swingPivotRef} position={[0.88, 2.34, 0.36]}>
         {/* Braided rope */}
         <mesh position={[0, -0.48, 0]} castShadow>
@@ -353,9 +825,20 @@ function AppleTreeAndSwing() {
           <dodecahedronGeometry args={[0.11, 0]} />
           <meshLambertMaterial color="#cfa75f" flatShading />
         </mesh>
+        {/* World-space seat anchor matching exact tire seat position */}
+        <group ref={tireSeatAnchorRef} position={[0, -TIRE_ROPE_LENGTH, 0]} />
         {/* Faceted black rubber tire */}
-        <mesh geometry={geoms.tire} position={[0, -1.28, 0]} rotation={[0, 0.32, 0]} castShadow>
+        <mesh geometry={geoms.tire} position={[0, -TIRE_ROPE_LENGTH, 0]} rotation={[0, 0.32, 0]} castShadow>
           <meshLambertMaterial vertexColors flatShading />
+        </mesh>
+        {/* Generous invisible hit sphere around the tire for tap-to-ride & drag-to-push */}
+        <mesh
+          position={[0, -TIRE_ROPE_LENGTH, 0]}
+          onPointerDown={handleSwingPointerDown}
+          onPointerMove={handleSwingPointerMove}
+          onPointerUp={handleSwingPointerUp}>
+          <sphereGeometry args={[0.62, 10, 8]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
         </mesh>
       </group>
 
@@ -485,11 +968,21 @@ function StrawberryBed({ woodTex }: { woodTex: THREE.DataTexture }) {
 function SproutAndBall({
   ballStateRef,
   isSproutWateredRef,
+  yardStateRef,
 }: {
   ballStateRef: MutableRefObject<BeachBallState>;
   isSproutWateredRef: MutableRefObject<boolean>;
+  yardStateRef: MutableRefObject<YardInteractionState>;
 }) {
-  const ballRef = useRef<THREE.Mesh>(null);
+  const ballGroupRef = useRef<THREE.Group>(null);
+  const ballMeshRef = useRef<THREE.Mesh>(null);
+  const ballDragRef = useRef<{
+    lastX: number;
+    lastZ: number;
+    lastT: number;
+    vx: number;
+    vz: number;
+  } | null>(null);
   const sproutRef = useRef<THREE.Group>(null);
   const ballTex = useMemo(() => createBeachBallTexture(), []);
 
@@ -499,12 +992,17 @@ function SproutAndBall({
     };
   }, [ballTex]);
 
-  useFrame(({ clock }) => {
+  useFrame(({ clock }, delta) => {
+    const safeDt = Math.min(delta, 0.05);
     const t = clock.getElapsedTime();
-    if (ballRef.current) {
+    if (ballGroupRef.current && ballMeshRef.current) {
       const b = ballStateRef.current;
-      ballRef.current.position.set(b.x, 0.34, b.z);
-      ballRef.current.rotation.set(b.rotX, 0, b.rotZ);
+      ballGroupRef.current.position.set(b.x, 0.34, b.z);
+      ballMeshRef.current.rotation.set(b.rotX, 0, b.rotZ);
+      const isBallGrabbed = yardStateRef.current.activeDrag.kind === 'ball';
+      const targetScale = isBallGrabbed ? 1.06 : 1.0;
+      const nextScale = THREE.MathUtils.damp(ballMeshRef.current.scale.x, targetScale, 14, safeDt);
+      ballMeshRef.current.scale.setScalar(nextScale);
     }
     if (sproutRef.current) {
       const watered = isSproutWateredRef.current;
@@ -515,13 +1013,69 @@ function SproutAndBall({
     }
   });
 
+  const handleBallPointerDown = (event: ThreeEvent<PointerEvent>) => {
+    if (!isPrimaryPress(event) || !canInteract()) return;
+    event.stopPropagation();
+    capturePointer(event);
+    const b = ballStateRef.current;
+    b.vx = 0;
+    b.vz = 0;
+    yardStateRef.current.activeDrag = { kind: 'ball' };
+    ballDragRef.current = { lastX: b.x, lastZ: b.z, lastT: Date.now(), vx: 0, vz: 0 };
+    yardHaptic('tap');
+  };
+
+  // Drag the beach ball around the yard; releasing throws it with roll momentum
+  const handleBallPointerMove = (event: ThreeEvent<PointerEvent>) => {
+    const drag = ballDragRef.current;
+    if (!drag || yardStateRef.current.activeDrag.kind !== 'ball') return;
+    const point = projectRayToPlane(event.ray, 0.34);
+    if (!point) return;
+
+    const b = ballStateRef.current;
+    const now = Date.now();
+    const dt = Math.max(0.008, (now - drag.lastT) / 1000);
+    const nx = clamp(point[0], -2.7, 1.72);
+    const nz = clamp(point[1], 0.65, 3.42);
+    drag.vx = drag.vx * 0.55 + ((nx - drag.lastX) / dt) * 0.45;
+    drag.vz = drag.vz * 0.55 + ((nz - drag.lastZ) / dt) * 0.45;
+    b.rotZ -= (nx - b.x) / 0.34;
+    b.rotX += (nz - b.z) / 0.34;
+    b.x = nx;
+    b.z = nz;
+    drag.lastX = nx;
+    drag.lastZ = nz;
+    drag.lastT = now;
+  };
+
+  const handleBallPointerUp = (event: ThreeEvent<PointerEvent>) => {
+    const drag = ballDragRef.current;
+    if (!drag || yardStateRef.current.activeDrag.kind !== 'ball') return;
+    const b = ballStateRef.current;
+    b.vx = clamp(drag.vx, -5.5, 5.5);
+    b.vz = clamp(drag.vz, -5.5, 5.5);
+    if (Math.hypot(b.vx, b.vz) > 1.2) yardHaptic('ballThrow');
+    ballDragRef.current = null;
+    yardStateRef.current.activeDrag = { kind: 'none' };
+    releasePointer(event);
+  };
+
   return (
     <group>
-      {/* Striped red-and-cream beach ball */}
-      <mesh ref={ballRef} position={[1.56, 0.34, 2.15]} castShadow receiveShadow>
-        <icosahedronGeometry args={[0.34, 1]} />
-        <meshLambertMaterial map={ballTex} flatShading />
-      </mesh>
+      {/* Striped red-and-cream beach ball with generous touch target */}
+      <group ref={ballGroupRef} position={[1.56, 0.34, 2.15]}>
+        <mesh ref={ballMeshRef} castShadow receiveShadow>
+          <icosahedronGeometry args={[0.34, 1]} />
+          <meshLambertMaterial map={ballTex} flatShading />
+        </mesh>
+        <mesh
+          onPointerDown={handleBallPointerDown}
+          onPointerMove={handleBallPointerMove}
+          onPointerUp={handleBallPointerUp}>
+          <sphereGeometry args={[0.52, 10, 8]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
+      </group>
 
       {/* Sprouting green seedling in dirt mound */}
       <group position={[SPROUT_POS.x, 0, SPROUT_POS.z]}>
@@ -550,7 +1104,7 @@ function SproutAndBall({
   );
 }
 
-export function YardProps({ ballStateRef, isSproutWateredRef }: YardPropsComponentProps) {
+export function YardProps({ ballStateRef, isSproutWateredRef, yardStateRef }: YardPropsComponentProps) {
   const resources = useMemo(() => {
     const grassTex = createGrassTexture();
     const fenceWoodTex = createWoodPlankTexture(0xd19453);
@@ -600,7 +1154,7 @@ export function YardProps({ ballStateRef, isSproutWateredRef }: YardPropsCompone
       {/* Front-left fence run (left of gate) */}
       <PicketFenceRun position={[-1.4, 0, 4.0]} length={3.92} woodTex={resources.fenceWoodTex} />
       {/* Front-right sage-green arched garden gate */}
-      <GardenGate position={[1.42, 0, 4.0]} />
+      <GardenGate position={[1.42, 0, 4.0]} yardStateRef={yardStateRef} />
       {/* Short front-right fence cap beside gate */}
       <PicketFenceRun position={[2.86, 0, 4.0]} length={1.08} woodTex={resources.fenceWoodTex} />
 
@@ -661,9 +1215,14 @@ export function YardProps({ ballStateRef, isSproutWateredRef }: YardPropsCompone
       ))}
 
       {/* ================= HERO YARD FEATURES ================= */}
-      <AppleTreeAndSwing />
+      <AppleTreeAndSwing yardStateRef={yardStateRef} />
+      <InteractiveApples yardStateRef={yardStateRef} />
       <StrawberryBed woodTex={resources.bedWoodTex} />
-      <SproutAndBall ballStateRef={ballStateRef} isSproutWateredRef={isSproutWateredRef} />
+      <SproutAndBall
+        ballStateRef={ballStateRef}
+        isSproutWateredRef={isSproutWateredRef}
+        yardStateRef={yardStateRef}
+      />
 
       {/* ================= SCATTERED LAWN FLOWERS & GRASS TUFTS ================= */}
       <FlowerCluster position={[-2.35, 0, 2.75]} scale={0.9} petalColor="#f7d3df" />

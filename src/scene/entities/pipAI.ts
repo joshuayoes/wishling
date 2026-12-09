@@ -1,4 +1,16 @@
-export type PipActivity = 'wandering' | 'idle' | 'watering' | 'happyHop';
+import { yardHaptic } from '../yardBridge';
+import type { YardInteractionState } from '../yardInteractionState';
+
+export type PipActivity =
+  | 'wandering'
+  | 'idle'
+  | 'watering'
+  | 'happyHop'
+  | 'petting'
+  | 'goingToApple'
+  | 'eatingApple'
+  | 'goingToSwing'
+  | 'swinging';
 
 export interface PointOfInterest {
   id: string;
@@ -39,6 +51,9 @@ export interface PipRuntimeState {
   activePoiId: string | null;
   happiness: number;
   statusLabel: string;
+  targetAppleId: number | null;
+  isPetting: boolean;
+  ballIsGrabbed?: boolean;
 }
 
 export const YARD_BOUNDS = {
@@ -148,6 +163,9 @@ export function createInitialPipState(): PipRuntimeState {
     activePoiId: 'sprout',
     happiness: 0.78,
     statusLabel: 'Watering sprout',
+    targetAppleId: null,
+    isPetting: false,
+    ballIsGrabbed: false,
   };
 }
 
@@ -183,7 +201,82 @@ function isPointClear(x: number, z: number): boolean {
   return true;
 }
 
-function pickNextDestination(pip: PipRuntimeState, ball: BeachBallState): void {
+function stepWalkToward(
+  pip: PipRuntimeState,
+  targetX: number,
+  targetZ: number,
+  safeDt: number,
+  moveSpeed = 1.18,
+  maxZ: number = YARD_BOUNDS.maxZ
+): number {
+  const dx = targetX - pip.x;
+  const dz = targetZ - pip.z;
+  const dist = Math.hypot(dx, dz);
+  if (dist < 0.0001) {
+    return 0;
+  }
+
+  const desiredAngle = Math.atan2(dx, dz);
+  const angleDiff = normalizeAngle(desiredAngle - pip.facing);
+  pip.facing += angleDiff * Math.min(1, safeDt * 7.5);
+
+  const step = Math.min(dist, moveSpeed * safeDt);
+  let nx = pip.x + (dx / dist) * step;
+  let nz = pip.z + (dz / dist) * step;
+
+  // Soft obstacle push-out so Pip curves smoothly around tree, rock, and garden bed
+  for (const obs of YARD_OBSTACLES) {
+    const odx = nx - obs.x;
+    const odz = nz - obs.z;
+    const odist = Math.hypot(odx, odz);
+    if (odist < obs.radius && odist > 0.0001) {
+      nx = obs.x + (odx / odist) * obs.radius;
+      nz = obs.z + (odz / odist) * obs.radius;
+    }
+  }
+
+  // Soft keep-out around the sprout stem
+  const sdx = nx - SPROUT_POS.x;
+  const sdz = nz - SPROUT_POS.z;
+  const sdist = Math.hypot(sdx, sdz);
+  if (sdist < 0.44 && sdist > 0.0001) {
+    nx = SPROUT_POS.x + (sdx / sdist) * 0.44;
+    nz = SPROUT_POS.z + (sdz / sdist) * 0.44;
+  }
+
+  pip.x = Math.max(YARD_BOUNDS.minX, Math.min(YARD_BOUNDS.maxX, nx));
+  pip.z = Math.max(YARD_BOUNDS.minZ, Math.min(maxZ, nz));
+  pip.walkPhase += safeDt * 9.5;
+  return Math.hypot(targetX - pip.x, targetZ - pip.z);
+}
+
+function releaseAppleIfEating(pip: PipRuntimeState, yard?: YardInteractionState): void {
+  if (pip.activity === 'eatingApple' && pip.targetAppleId !== null && yard) {
+    const apple = yard.apples.find((a) => a.id === pip.targetAppleId);
+    if (apple && apple.status === 'beingEaten') {
+      apple.status = 'ground';
+      apple.eatProgress = 0;
+    }
+  }
+  pip.targetAppleId = null;
+}
+
+function pickNextDestination(
+  pip: PipRuntimeState,
+  ball: BeachBallState,
+  yard?: YardInteractionState
+): void {
+  // Open gate curiosity: 25% chance to walk right up to the open gate and peek out
+  if (yard?.gate.isOpen && Math.random() < 0.25) {
+    pip.targetX = 1.32;
+    pip.targetZ = 3.15;
+    pip.activePoiId = 'openGate';
+    pip.poiFaceAngle = Math.atan2(0, 5.0 - 3.15);
+    pip.activity = 'wandering';
+    pip.statusLabel = 'Peeking out gate!';
+    return;
+  }
+
   const roll = Math.random();
 
   // 45% visit a named point of interest, 15% play near the beach ball, 40% free roam in the yard
@@ -252,122 +345,265 @@ export function triggerPipCheer(pip: PipRuntimeState): void {
 }
 
 /**
- * Advances Pip's autonomous wandering AI & beach ball roll physics by dt seconds.
+ * Advances Pip's autonomous AI (petting, tire swing, apple eating, wandering)
+ * & beach ball roll physics by dt seconds.
  */
-export function stepPipAndBall(pip: PipRuntimeState, ball: BeachBallState, dt: number): void {
+export function stepPipAndBall(
+  pip: PipRuntimeState,
+  ball: BeachBallState,
+  dt: number,
+  yard?: YardInteractionState
+): void {
   const safeDt = Math.min(dt, 0.05);
+  const ballGrabbed = yard?.activeDrag.kind === 'ball';
+  pip.ballIsGrabbed = ballGrabbed;
 
-  if (pip.activity === 'happyHop') {
-    pip.hopTimer -= safeDt;
-    pip.stateTimer -= safeDt;
-    if (pip.stateTimer <= 0) {
-      pickNextDestination(pip, ball);
+  // 1. Petting priority (unless Pip is currently swinging on the tire)
+  if (yard?.petting.isPetting && pip.activity !== 'swinging') {
+    if (pip.activity === 'eatingApple') {
+      releaseAppleIfEating(pip, yard);
+    } else if (pip.activity === 'goingToSwing') {
+      yard.tireSwing.phase = 'idle';
     }
-  } else if (pip.activity === 'watering' || pip.activity === 'idle') {
-    pip.stateTimer -= safeDt;
-    if (pip.poiFaceAngle !== null) {
-      const diff = normalizeAngle(pip.poiFaceAngle - pip.facing);
-      pip.facing += diff * Math.min(1, safeDt * 6);
-    }
-    if (pip.activity === 'watering') {
-      pip.happiness = Math.min(1, pip.happiness + safeDt * 0.012);
-    }
-    if (pip.stateTimer <= 0) {
-      pickNextDestination(pip, ball);
-    }
+    pip.activity = 'petting';
+    pip.isPetting = true;
+    pip.statusLabel = 'Getting pets!';
+    pip.happiness = Math.min(1, pip.happiness + safeDt * 0.08);
+    yard.petting.strokeEnergy = Math.max(0, yard.petting.strokeEnergy - safeDt * 2.5);
   } else {
-    // Wandering toward (targetX, targetZ)
-    const dx = pip.targetX - pip.x;
-    const dz = pip.targetZ - pip.z;
-    const dist = Math.hypot(dx, dz);
-
-    if (dist < 0.14) {
-      // Arrived! Decide whether to water or idle briefly
-      const poi = POINTS_OF_INTEREST.find((p) => p.id === pip.activePoiId);
-      if (poi && poi.activity === 'watering') {
-        pip.activity = 'watering';
-        pip.stateTimer = 2.6 + Math.random() * 1.6;
-        pip.statusLabel = poi.label;
-      } else {
-        pip.activity = 'idle';
-        pip.stateTimer = 1.4 + Math.random() * 1.4;
-        pip.statusLabel = poi ? poi.label : 'Resting';
+    if (pip.activity === 'petting') {
+      pip.isPetting = false;
+      pip.activity = 'happyHop';
+      pip.hopTimer = 0.75;
+      pip.stateTimer = 0.75;
+      pip.statusLabel = 'So happy!';
+      if (yard) {
+        yard.petting.strokeEnergy = 0;
       }
     } else {
-      const desiredAngle = Math.atan2(dx, dz);
-      const angleDiff = normalizeAngle(desiredAngle - pip.facing);
-      pip.facing += angleDiff * Math.min(1, safeDt * 7.5);
+      pip.isPetting = false;
+    }
 
-      const moveSpeed = 1.18;
-      const step = Math.min(dist, moveSpeed * safeDt);
-      let nx = pip.x + (dx / dist) * step;
-      let nz = pip.z + (dz / dist) * step;
+    // 2. Tire swing ride request
+    if (
+      yard?.tireSwing.requestRide &&
+      pip.activity !== 'goingToSwing' &&
+      pip.activity !== 'swinging'
+    ) {
+      yard.tireSwing.requestRide = false;
+      releaseAppleIfEating(pip, yard);
+      yard.tireSwing.phase = 'approaching';
+      pip.activity = 'goingToSwing';
+      pip.targetX = -1.35;
+      pip.targetZ = 1.62;
+      pip.activePoiId = null;
+      pip.poiFaceAngle = null;
+      pip.stateTimer = 4.0;
+      pip.statusLabel = 'Heading to swing!';
+    }
 
-      // Soft obstacle push-out so Pip curves smoothly around tree, rock, and garden bed
-      for (const obs of YARD_OBSTACLES) {
-        const odx = nx - obs.x;
-        const odz = nz - obs.z;
-        const odist = Math.hypot(odx, odz);
-        if (odist < obs.radius && odist > 0.0001) {
-          nx = obs.x + (odx / odist) * obs.radius;
-          nz = obs.z + (odz / odist) * obs.radius;
+    // 3. Dropped apples check (when not petting, swinging, goingToSwing, or eatingApple)
+    if (
+      yard &&
+      pip.activity !== 'goingToSwing' &&
+      pip.activity !== 'swinging' &&
+      pip.activity !== 'eatingApple'
+    ) {
+      let nearestApple = null as YardInteractionState['apples'][number] | null;
+      let nearestDistSq = Infinity;
+      for (const apple of yard.apples) {
+        if (apple.status === 'ground' && !apple.isGrabbed) {
+          const dSq = (apple.x - pip.x) ** 2 + (apple.z - pip.z) ** 2;
+          if (dSq < nearestDistSq) {
+            nearestDistSq = dSq;
+            nearestApple = apple;
+          }
         }
       }
-
-      // Soft keep-out around the sprout stem
-      const sdx = nx - SPROUT_POS.x;
-      const sdz = nz - SPROUT_POS.z;
-      const sdist = Math.hypot(sdx, sdz);
-      if (sdist < 0.44 && sdist > 0.0001) {
-        nx = SPROUT_POS.x + (sdx / sdist) * 0.44;
-        nz = SPROUT_POS.z + (sdz / sdist) * 0.44;
+      if (
+        nearestApple &&
+        (pip.activity !== 'goingToApple' || pip.targetAppleId !== nearestApple.id)
+      ) {
+        pip.activity = 'goingToApple';
+        pip.targetAppleId = nearestApple.id;
+        pip.targetX = nearestApple.x;
+        pip.targetZ = nearestApple.z;
+        pip.activePoiId = null;
+        pip.poiFaceAngle = null;
+        pip.statusLabel = 'Ooh, an apple!';
       }
+    }
 
-      pip.x = Math.max(YARD_BOUNDS.minX, Math.min(YARD_BOUNDS.maxX, nx));
-      pip.z = Math.max(YARD_BOUNDS.minZ, Math.min(YARD_BOUNDS.maxZ, nz));
-      pip.walkPhase += safeDt * 9.5;
+    // 4. Activity state machine
+    if (pip.activity === 'goingToSwing') {
+      pip.stateTimer -= safeDt;
+      const dist = stepWalkToward(pip, -1.35, 1.62, safeDt, 1.24);
+      if (dist < 0.32 || pip.stateTimer <= 0) {
+        pip.activity = 'swinging';
+        pip.stateTimer = 5.2;
+        pip.statusLabel = 'Swinging!';
+        if (yard) {
+          yard.tireSwing.phase = 'swinging';
+          yard.tireSwing.rideTimer = 5.2;
+          yard.tireSwing.pushImpulse = 1.0;
+        }
+      }
+    } else if (pip.activity === 'swinging') {
+      pip.stateTimer -= safeDt;
+      pip.happiness = Math.min(1, pip.happiness + safeDt * 0.035);
+      if (yard) {
+        yard.tireSwing.rideTimer = Math.max(0, yard.tireSwing.rideTimer - safeDt);
+        pip.x = yard.tireSwing.seatWorldX;
+        pip.z = yard.tireSwing.seatWorldZ;
+      }
+      pip.facing = 0.25;
+      if (pip.stateTimer <= 0) {
+        pip.x = -1.25;
+        pip.z = 1.85;
+        if (yard) {
+          yard.tireSwing.phase = 'idle';
+          yard.tireSwing.rideTimer = 0;
+        }
+        pip.activity = 'happyHop';
+        pip.hopTimer = 1.0;
+        pip.stateTimer = 1.0;
+        pip.happiness = Math.min(1, pip.happiness + 0.08);
+        pip.statusLabel = 'Wheee!';
+      }
+    } else if (pip.activity === 'goingToApple') {
+      const apple = yard?.apples.find((a) => a.id === pip.targetAppleId);
+      if (!apple || apple.status !== 'ground' || apple.isGrabbed) {
+        pip.targetAppleId = null;
+        pickNextDestination(pip, ball, yard);
+      } else {
+        pip.targetX = apple.x;
+        pip.targetZ = apple.z;
+        const dist = stepWalkToward(pip, apple.x, apple.z, safeDt, 1.28);
+        if (dist < 0.58) {
+          pip.activity = 'eatingApple';
+          apple.status = 'beingEaten';
+          apple.eatProgress = 0;
+          pip.stateTimer = 2.1;
+          pip.statusLabel = 'Munching apple!';
+          yardHaptic('pipEats');
+          pip.facing = Math.atan2(apple.x - pip.x, apple.z - pip.z);
+        }
+      }
+    } else if (pip.activity === 'eatingApple') {
+      const apple = yard?.apples.find((a) => a.id === pip.targetAppleId);
+      if (!apple || apple.status !== 'beingEaten') {
+        pip.targetAppleId = null;
+        pickNextDestination(pip, ball, yard);
+      } else {
+        const targetFace = Math.atan2(apple.x - pip.x, apple.z - pip.z);
+        pip.facing += normalizeAngle(targetFace - pip.facing) * Math.min(1, safeDt * 8);
+        apple.eatProgress = Math.min(1, apple.eatProgress + safeDt / 2.0);
+        pip.stateTimer -= safeDt;
+        pip.happiness = Math.min(1, pip.happiness + safeDt * 0.09);
+        if (apple.eatProgress >= 1) {
+          apple.status = 'eaten';
+          apple.regrowTimer = 12.0;
+          pip.targetAppleId = null;
+          pip.activity = 'happyHop';
+          pip.hopTimer = 1.0;
+          pip.stateTimer = 1.0;
+          pip.statusLabel = 'Yummy!';
+        }
+      }
+    } else if (pip.activity === 'happyHop') {
+      pip.hopTimer -= safeDt;
+      pip.stateTimer -= safeDt;
+      if (pip.stateTimer <= 0) {
+        pickNextDestination(pip, ball, yard);
+      }
+    } else if (pip.activity === 'watering' || pip.activity === 'idle') {
+      pip.stateTimer -= safeDt;
+      if (pip.poiFaceAngle !== null) {
+        const diff = normalizeAngle(pip.poiFaceAngle - pip.facing);
+        pip.facing += diff * Math.min(1, safeDt * 6);
+      }
+      if (pip.activity === 'watering') {
+        pip.happiness = Math.min(1, pip.happiness + safeDt * 0.012);
+      }
+      if (pip.stateTimer <= 0) {
+        pickNextDestination(pip, ball, yard);
+      }
+    } else {
+      // Wandering toward (targetX, targetZ)
+      const dx = pip.targetX - pip.x;
+      const dz = pip.targetZ - pip.z;
+      const dist = Math.hypot(dx, dz);
+
+      if (dist < 0.14) {
+        // Arrived! Decide whether to water or idle briefly
+        if (pip.activePoiId === 'openGate') {
+          pip.activity = 'idle';
+          pip.stateTimer = 2.0 + Math.random() * 1.4;
+          pip.statusLabel = 'Peeking out gate!';
+        } else {
+          const poi = POINTS_OF_INTEREST.find((p) => p.id === pip.activePoiId);
+          if (poi && poi.activity === 'watering') {
+            pip.activity = 'watering';
+            pip.stateTimer = 2.6 + Math.random() * 1.6;
+            pip.statusLabel = poi.label;
+          } else {
+            pip.activity = 'idle';
+            pip.stateTimer = 1.4 + Math.random() * 1.4;
+            pip.statusLabel = poi ? poi.label : 'Resting';
+          }
+        }
+      } else {
+        const maxZ =
+          yard?.gate.isOpen && pip.activePoiId === 'openGate' ? 3.22 : YARD_BOUNDS.maxZ;
+        stepWalkToward(pip, pip.targetX, pip.targetZ, safeDt, 1.18, maxZ);
+      }
     }
   }
 
-  // Playful Pip <-> Beach Ball bump interaction
-  const bdx = ball.x - pip.x;
-  const bdz = ball.z - pip.z;
-  const bdist = Math.hypot(bdx, bdz);
-  const minSep = 0.72;
-  if (bdist < minSep && bdist > 0.001) {
-    const nx = bdx / bdist;
-    const nz = bdz / bdist;
-    ball.vx += nx * 1.45;
-    ball.vz += nz * 1.45;
-    ball.x = pip.x + nx * minSep;
-    ball.z = pip.z + nz * minSep;
-    pip.happiness = Math.min(1, pip.happiness + 0.03);
-  }
+  // 5. Beach ball interaction & physics (skipped while the user is dragging the ball)
+  if (!ballGrabbed) {
+    // Playful Pip <-> Beach Ball bump interaction (skip while Pip is up on the tire swing)
+    if (pip.activity !== 'swinging') {
+      const bdx = ball.x - pip.x;
+      const bdz = ball.z - pip.z;
+      const bdist = Math.hypot(bdx, bdz);
+      const minSep = 0.72;
+      if (bdist < minSep && bdist > 0.001) {
+        const nx = bdx / bdist;
+        const nz = bdz / bdist;
+        ball.vx += nx * 1.45;
+        ball.vz += nz * 1.45;
+        ball.x = pip.x + nx * minSep;
+        ball.z = pip.z + nz * minSep;
+        pip.happiness = Math.min(1, pip.happiness + 0.03);
+      }
+    }
 
-  // Integrate beach ball rolling with friction & yard boundary bounce
-  const ballRadius = 0.34;
-  ball.x += ball.vx * safeDt;
-  ball.z += ball.vz * safeDt;
-  ball.rotZ -= (ball.vx * safeDt) / ballRadius;
-  ball.rotX += (ball.vz * safeDt) / ballRadius;
+    // Integrate beach ball rolling with friction & yard boundary bounce
+    const ballRadius = 0.34;
+    ball.x += ball.vx * safeDt;
+    ball.z += ball.vz * safeDt;
+    ball.rotZ -= (ball.vx * safeDt) / ballRadius;
+    ball.rotX += (ball.vz * safeDt) / ballRadius;
 
-  const damping = Math.exp(-safeDt * 2.4);
-  ball.vx *= damping;
-  ball.vz *= damping;
+    const damping = Math.exp(-safeDt * 2.4);
+    ball.vx *= damping;
+    ball.vz *= damping;
 
-  if (ball.x < -2.7) {
-    ball.x = -2.7;
-    ball.vx = Math.abs(ball.vx) * 0.65;
-  } else if (ball.x > 1.72) {
-    ball.x = 1.72;
-    ball.vx = -Math.abs(ball.vx) * 0.65;
-  }
+    if (ball.x < -2.7) {
+      ball.x = -2.7;
+      ball.vx = Math.abs(ball.vx) * 0.65;
+    } else if (ball.x > 1.72) {
+      ball.x = 1.72;
+      ball.vx = -Math.abs(ball.vx) * 0.65;
+    }
 
-  if (ball.z < 0.65) {
-    ball.z = 0.65;
-    ball.vz = Math.abs(ball.vz) * 0.65;
-  } else if (ball.z > 3.42) {
-    ball.z = 3.42;
-    ball.vz = -Math.abs(ball.vz) * 0.65;
+    if (ball.z < 0.65) {
+      ball.z = 0.65;
+      ball.vz = Math.abs(ball.vz) * 0.65;
+    } else if (ball.z > 3.42) {
+      ball.z = 3.42;
+      ball.vz = -Math.abs(ball.vz) * 0.65;
+    }
   }
 }

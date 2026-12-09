@@ -2,8 +2,17 @@ import { type ThreeEvent, useFrame } from '@react-three/fiber';
 import { type MutableRefObject, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 
+
 import { createFacetedGeometry } from '../n64Utils';
 import { HEALTHY_CONDITION, type PipCondition, SICK_TINT, WHITE } from '../pipCondition';
+import {
+  capturePointer,
+  isPrimaryPress,
+  projectRayToPlane,
+  releasePointer,
+} from '../pointerUtils';
+import { canInteract, canPlayHard, yardHaptic } from '../yardBridge';
+import { MUTED_PLAY_SADNESS, type YardInteractionState } from '../yardInteractionState';
 
 import {
   type BeachBallState,
@@ -22,6 +31,7 @@ export interface PipHudSnapshot {
 interface PipEntityProps {
   ballStateRef: MutableRefObject<BeachBallState>;
   isSproutWateredRef: MutableRefObject<boolean>;
+  yardStateRef: MutableRefObject<YardInteractionState>;
   onHudUpdate?: (snapshot: PipHudSnapshot) => void;
   /** Health from the domain layer. Omitted = always healthy (Carter's original behaviour). */
   conditionRef?: MutableRefObject<PipCondition>;
@@ -37,15 +47,34 @@ function describeCondition(sadness: number, isDead: boolean, fallback: string): 
   return fallback;
 }
 
+/** Small faceted N64 heart (flat extruded classic heart silhouette). */
+function createHeartGeometry(): THREE.ExtrudeGeometry {
+  const s = 0.16;
+  const shape = new THREE.Shape();
+  shape.moveTo(0.25 * s, 0.25 * s);
+  shape.bezierCurveTo(0.25 * s, 0.25 * s, 0.2 * s, 0, 0, 0);
+  shape.bezierCurveTo(-0.3 * s, 0, -0.3 * s, 0.35 * s, -0.3 * s, 0.35 * s);
+  shape.bezierCurveTo(-0.3 * s, 0.55 * s, -0.1 * s, 0.77 * s, 0.25 * s, 0.95 * s);
+  shape.bezierCurveTo(0.6 * s, 0.77 * s, 0.8 * s, 0.55 * s, 0.8 * s, 0.35 * s);
+  shape.bezierCurveTo(0.8 * s, 0.35 * s, 0.8 * s, 0, 0.5 * s, 0);
+  shape.bezierCurveTo(0.35 * s, 0, 0.25 * s, 0.25 * s, 0.25 * s, 0.25 * s);
+  const geom = new THREE.ExtrudeGeometry(shape, { depth: 0.05, bevelEnabled: false });
+  geom.rotateZ(Math.PI);
+  geom.center();
+  return geom;
+}
+
 /**
  * Standalone animated 3D N64 entity for Pip!
  * Encapsulates Pip's faceted peach body, springy green leaf ears, expressive face,
  * waddling feet, pop-out purple watering can with falling droplets, comic excitement lines,
- * autonomous obstacle-aware wandering AI, and tap-to-cheer interaction.
+ * autonomous obstacle-aware wandering AI, tap-to-cheer, press-and-drag petting with
+ * floating hearts, apple munching, and tire swing riding.
  */
 export function PipEntity({
   ballStateRef,
   isSproutWateredRef,
+  yardStateRef,
   onHudUpdate,
   conditionRef,
   focusRef,
@@ -67,10 +96,14 @@ export function PipEntity({
   const exciteLinesRef = useRef<THREE.Group>(null);
   const happyEyesRef = useRef<THREE.Group>(null);
   const openEyesRef = useRef<THREE.Group>(null);
+  const heartsRef = useRef<THREE.Group>(null);
   const shadowRef = useRef<THREE.Mesh>(null);
 
   const aiRef = useRef(createInitialPipState());
   const hudSyncTimerRef = useRef(0);
+  const pointerStrokeRef = useRef<{ lastX: number; lastZ: number; moved: number } | null>(
+    null
+  );
 
   const geoms = useMemo(() => {
     const body = createFacetedGeometry(new THREE.IcosahedronGeometry(0.47, 1), 0xeaa97c, {
@@ -93,7 +126,8 @@ export function PipEntity({
       variance: 0.05,
       seed: 904,
     });
-    return { body, ear, foot, arm };
+    const heart = createHeartGeometry();
+    return { body, ear, foot, arm, heart };
   }, []);
 
   useEffect(() => {
@@ -102,14 +136,73 @@ export function PipEntity({
     };
   }, [geoms]);
 
-  const handleTapPip = (event: ThreeEvent<MouseEvent>) => {
+  // Press begins a potential petting stroke (a quick release without movement = cheerful tap)
+  const handlePipPointerDown = (event: ThreeEvent<PointerEvent>) => {
+    if (!isPrimaryPress(event) || !canInteract()) return;
     event.stopPropagation();
-    triggerPipCheer(aiRef.current);
-    onHudUpdate?.({
-      activity: aiRef.current.activity,
-      happiness: aiRef.current.happiness,
-      statusLabel: aiRef.current.statusLabel,
-    });
+    capturePointer(event);
+    const yard = yardStateRef.current;
+    yard.activeDrag = { kind: 'pip' };
+    const point = projectRayToPlane(event.ray, 0.55);
+    pointerStrokeRef.current = {
+      lastX: point ? point[0] : aiRef.current.x,
+      lastZ: point ? point[1] : aiRef.current.z,
+      moved: 0,
+    };
+  };
+
+  // Stroking back & forth across Pip (even slightly past his body) pets him
+  const handlePipPointerMove = (event: ThreeEvent<PointerEvent>) => {
+    const yard = yardStateRef.current;
+    const stroke = pointerStrokeRef.current;
+    if (!stroke || yard.activeDrag.kind !== 'pip') return;
+    const point = projectRayToPlane(event.ray, 0.55);
+    if (!point) return;
+
+    stroke.moved += Math.hypot(point[0] - stroke.lastX, point[1] - stroke.lastZ);
+    stroke.lastX = point[0];
+    stroke.lastZ = point[1];
+
+    const pip = aiRef.current;
+    const distToPip = Math.hypot(point[0] - pip.x, point[1] - pip.z);
+    if (stroke.moved > 0.08 && distToPip < 1.2) {
+      yard.petting.isPetting = true;
+      yard.petting.strokeEnergy = Math.min(1, yard.petting.strokeEnergy + 0.3);
+      const now = Date.now();
+      if (now - yard.petting.lastHapticTime > 220) {
+        yard.petting.lastHapticTime = now;
+        yardHaptic('petTick');
+      }
+    }
+  };
+
+  // Quick tap cheers; releasing after a stroke simply ends the cuddle session
+  const handlePipPointerUp = (event: ThreeEvent<PointerEvent>) => {
+    const yard = yardStateRef.current;
+    if (yard.activeDrag.kind !== 'pip') return;
+    pointerStrokeRef.current = null;
+    releasePointer(event);
+    if (yard.petting.isPetting) {
+      yard.petting.isPetting = false;
+    } else if (canPlayHard()) {
+      yardHaptic('tap');
+      triggerPipCheer(aiRef.current);
+      onHudUpdate?.({
+        activity: aiRef.current.activity,
+        happiness: aiRef.current.happiness,
+        statusLabel: aiRef.current.statusLabel,
+      });
+    }
+    yard.activeDrag = { kind: 'none' };
+  };
+
+  const handlePipPointerCancel = (event: ThreeEvent<PointerEvent>) => {
+    const yard = yardStateRef.current;
+    if (yard.activeDrag.kind !== 'pip') return;
+    pointerStrokeRef.current = null;
+    releasePointer(event);
+    yard.petting.isPetting = false;
+    yard.activeDrag = { kind: 'none' };
   };
 
   useFrame(({ clock }, delta) => {
@@ -118,11 +211,13 @@ export function PipEntity({
     const condition = conditionRef?.current ?? HEALTHY_CONDITION;
     const isDead = condition.isDead;
     const sadness = isDead ? 1 : THREE.MathUtils.clamp(condition.hunger, 0, 1);
-    // Past this point Pip is too weak to wander or play: it just sits.
-    const isTooWeak = isDead || sadness >= 0.6;
+    // Past this point Pip is too weak to wander or play: it just sits (petting only gets a wiggle).
+    const isTooWeak = isDead || sadness > MUTED_PLAY_SADNESS;
+    const yard = yardStateRef.current;
 
-    // Step autonomous wandering AI and beach ball interaction (slower as hunger rises)
-    if (!isTooWeak) stepPipAndBall(pip, ballStateRef.current, delta * (1 - sadness * 0.8));
+    // Step autonomous AI (petting, apples, tire swing, wandering) + beach ball physics,
+    // slower as hunger rises. A too-weak Pip doesn't step at all.
+    if (!isTooWeak) stepPipAndBall(pip, ballStateRef.current, delta * (1 - sadness * 0.8), yard);
     const activity = isTooWeak ? 'idle' : pip.activity;
 
     // Inform YardProps when Pip is actively watering the sprout
@@ -142,9 +237,27 @@ export function PipEntity({
 
     if (!rootRef.current || !bodyBounceRef.current) return;
 
-    // Position & heading in world space; a dead Pip lies on its side
-    rootRef.current.position.set(pip.x, isDead ? 0.4 : 0, pip.z);
-    rootRef.current.rotation.set(0, pip.facing, isDead ? 1.45 : 0);
+    const isWalking =
+      activity === 'wandering' || activity === 'goingToApple' || activity === 'goingToSwing';
+    const isWatering = activity === 'watering';
+    const isHopping = activity === 'happyHop';
+    // A weak Pip still notices a stroke, but only with a feeble wiggle (see the ear bob).
+    const isBeingPetted = activity === 'petting' || (isTooWeak && !isDead && yard.petting.isPetting);
+    const isEating = activity === 'eatingApple';
+    const isSwinging = activity === 'swinging';
+
+    // Position & heading in world space (riding the tire seat while swinging; a dead Pip lies on its side)
+    if (isSwinging) {
+      rootRef.current.position.set(
+        yard.tireSwing.seatWorldX,
+        yard.tireSwing.seatWorldY - 0.18,
+        yard.tireSwing.seatWorldZ
+      );
+      rootRef.current.rotation.set(yard.tireSwing.angleX * 0.85, 0.25, yard.tireSwing.angleZ * 0.85);
+    } else {
+      rootRef.current.position.set(pip.x, isDead ? 0.4 : 0, pip.z);
+      rootRef.current.rotation.set(0, pip.facing, isDead ? 1.45 : 0);
+    }
 
     // Grey-out: multiply every vertex-coloured Pip material toward a sick tint
     if (!tintMaterialsRef.current) {
@@ -157,10 +270,6 @@ export function PipEntity({
     }
     for (const material of tintMaterialsRef.current) material.color.lerpColors(WHITE, SICK_TINT, sadness);
 
-    const isWalking = activity === 'wandering';
-    const isWatering = activity === 'watering';
-    const isHopping = activity === 'happyHop';
-
     // Bouncy N64 locomotion & idle breathing
     let bounceY = 0;
     let waddleZ = 0;
@@ -168,7 +277,28 @@ export function PipEntity({
     let squashY = 1;
     let squashXZ = 1;
 
-    if (isHopping) {
+    if (isBeingPetted) {
+      // Cozy squished purr / wiggle
+      const purr = Math.sin(t * 14);
+      bounceY = 0.01 + Math.abs(purr) * 0.02;
+      squashY = 0.86 + purr * 0.05;
+      squashXZ = 1.12 - purr * 0.04;
+      waddleZ = Math.sin(t * 7) * 0.09;
+      pitchX = 0.05;
+    } else if (isEating) {
+      // Enthusiastic rapid munching head-nod with chew pulse
+      const munch = Math.abs(Math.sin(t * 16));
+      pitchX = 0.22 + munch * 0.16;
+      squashY = 0.93 + munch * 0.07;
+      squashXZ = 1.05 - munch * 0.04;
+      bounceY = munch * 0.02;
+    } else if (isSwinging) {
+      const joy = Math.sin(t * 6);
+      bounceY = 0.05 + Math.abs(joy) * 0.03;
+      squashY = 0.97 + Math.sin(t * 8) * 0.03;
+      squashXZ = 1.02;
+      waddleZ = Math.sin(t * 5) * 0.05;
+    } else if (isHopping) {
       const hopWave = Math.abs(Math.sin(t * 11));
       bounceY = hopWave * 0.44;
       squashY = 0.92 + hopWave * 0.18;
@@ -211,25 +341,43 @@ export function PipEntity({
 
     // Secondary springy motion on Pip's iconic twin green leaf ears; hunger makes them flop down
     if (leftEarRef.current && rightEarRef.current) {
-      const earBob = isWalking
-        ? Math.sin(pip.walkPhase - 0.8) * 0.18
-        : isHopping
-          ? Math.sin(t * 15) * 0.24
-          : Math.sin(t * 3.2) * 0.06;
+      const earBob = isSwinging
+        ? Math.sin(t * 9) * 0.22
+        : isBeingPetted
+          ? Math.sin(t * 10) * (isTooWeak ? 0.05 : 0.14)
+          : isWalking
+            ? Math.sin(pip.walkPhase - 0.8) * 0.18
+            : isHopping
+              ? Math.sin(t * 15) * 0.24
+              : Math.sin(t * 3.2) * 0.06;
       const droop = sadness * 1.3;
-      leftEarRef.current.rotation.z = 0.56 + earBob * (1 - sadness) + droop;
-      rightEarRef.current.rotation.z = -0.56 - earBob * (1 - sadness) - droop;
+      leftEarRef.current.rotation.z = 0.56 + earBob * (1 - sadness * 0.7) + droop;
+      rightEarRef.current.rotation.z = -0.56 - earBob * (1 - sadness * 0.7) - droop;
     }
 
     // Mouth flattens, cheeks fade
     if (mouthRef.current) mouthRef.current.scale.set(1.15 * (1 - sadness * 0.2), 0.85 * (1 - sadness * 0.7), 0.6);
     if (cheeksRef.current) cheeksRef.current.visible = sadness < 0.5;
 
-    // Alternating stubby feet stride
+    // Alternating stubby feet stride (joyful kicking while swinging)
     if (leftFootRef.current && rightFootRef.current) {
-      const swing = isWalking ? Math.sin(pip.walkPhase) * 0.15 : 0;
-      leftFootRef.current.position.set(-0.18, 0.12 + Math.max(0, swing * 0.6), 0.02 + swing);
-      rightFootRef.current.position.set(0.18, 0.12 + Math.max(0, -swing * 0.6), 0.02 - swing);
+      if (isSwinging) {
+        const kick = Math.sin(t * 12) * 0.22;
+        leftFootRef.current.position.set(-0.18, 0.12 + Math.max(0, kick) * 0.5, 0.1 + kick);
+        rightFootRef.current.position.set(
+          0.18,
+          0.12 + Math.max(0, -kick) * 0.5,
+          0.1 - kick
+        );
+      } else {
+        const swing = isWalking ? Math.sin(pip.walkPhase) * 0.15 : 0;
+        leftFootRef.current.position.set(-0.18, 0.12 + Math.max(0, swing * 0.6), 0.02 + swing);
+        rightFootRef.current.position.set(
+          0.18,
+          0.12 + Math.max(0, -swing * 0.6),
+          0.02 - swing
+        );
+      }
     }
 
     // Arms swing while walking, or hold the purple watering can while watering
@@ -245,7 +393,8 @@ export function PipEntity({
     }
 
     // Toggle happy ^ ^ eyes vs blinking dark eyes
-    const showHappyEyes = (isWatering || isHopping) && sadness < 0.3;
+    const showHappyEyes =
+      (isWatering || isHopping || isEating || isSwinging || (isBeingPetted && !isTooWeak)) && sadness < 0.3;
     if (happyEyesRef.current && openEyesRef.current && deadEyesRef.current) {
       deadEyesRef.current.visible = isDead;
       happyEyesRef.current.visible = !isDead && showHappyEyes;
@@ -271,35 +420,58 @@ export function PipEntity({
       if (isWatering) {
         dropletsRef.current.children.forEach((drop, idx) => {
           const p = (t * 2.6 + idx * 0.33) % 1;
-          drop.position.set(
-            (idx - 1) * 0.055 * p,
-            -p * 0.38,
-            p * 0.22
-          );
+          drop.position.set((idx - 1) * 0.055 * p, -p * 0.38, p * 0.22);
           const s = Math.sin(p * Math.PI);
           drop.scale.setScalar(Math.max(0.01, s));
         });
       }
     }
 
-    // White comic excitement lines above head during watering / happy hop
+    // White comic excitement lines during watering / cheer / munching / swinging
     if (exciteLinesRef.current) {
-      exciteLinesRef.current.visible = isWatering || isHopping;
-      if (isWatering || isHopping) {
+      const showLines = isWatering || isHopping || isEating || isSwinging;
+      exciteLinesRef.current.visible = showLines;
+      if (showLines) {
         const pulse = 0.92 + Math.sin(t * 10) * 0.12;
         exciteLinesRef.current.scale.setScalar(pulse);
       }
     }
 
-    // Soft N64 ground blob shadow shrinks slightly when Pip hops higher
+    // Floating pink hearts rising & pulsing above Pip's head while being petted
+    if (heartsRef.current) {
+      // A too-hungry Pip only wiggles; no hearts until it's fed.
+      heartsRef.current.visible = isBeingPetted && !isTooWeak;
+      if (isBeingPetted) {
+        heartsRef.current.children.forEach((heart, idx) => {
+          const p = (t * 0.85 + idx * 0.33) % 1;
+          heart.position.set(
+            (idx - 1) * 0.16 + Math.sin(t * 2 + idx * 1.7) * 0.03,
+            p * 0.5,
+            (idx - 1) * 0.04
+          );
+          const s = Math.max(0.01, Math.sin(p * Math.PI));
+          heart.scale.setScalar(s);
+          heart.rotation.y = t * 2.5 + idx;
+        });
+      }
+    }
+
+    // Soft N64 ground blob shadow (hidden while Pip rides the tire swing)
     if (shadowRef.current) {
+      shadowRef.current.visible = !isSwinging;
       const shadowScale = Math.max(0.58, 1 - bounceY * 0.55);
       shadowRef.current.scale.set(shadowScale * (isDead ? 1.5 : 1), shadowScale, 1);
     }
   });
 
   return (
-    <group ref={rootRef} position={[-0.14, 0, 2.18]} onClick={handleTapPip}>
+    <group
+      ref={rootRef}
+      position={[-0.14, 0, 2.18]}
+      onPointerDown={handlePipPointerDown}
+      onPointerMove={handlePipPointerMove}
+      onPointerUp={handlePipPointerUp}
+      onPointerCancel={handlePipPointerCancel}>
       {/* Classic N64 circular ground drop shadow */}
       <mesh ref={shadowRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 0]}>
         <circleGeometry args={[0.42, 10]} />
@@ -313,6 +485,15 @@ export function PipEntity({
       <mesh ref={rightFootRef} geometry={geoms.foot} position={[0.18, 0.12, 0.02]} scale={[0.95, 0.72, 1.15]} castShadow>
         <meshLambertMaterial vertexColors flatShading />
       </mesh>
+
+      {/* Floating pink petting hearts above Pip's head */}
+      <group ref={heartsRef} position={[0, 1.15, 0]} visible={false}>
+        {[0, 1, 2].map((i) => (
+          <mesh key={i} geometry={geoms.heart}>
+            <meshBasicMaterial color={i === 1 ? '#ff9dbd' : '#ff7fa8'} />
+          </mesh>
+        ))}
+      </group>
 
       {/* Main bouncy body group */}
       <group ref={bodyBounceRef} position={[0, 0.48, 0]}>
@@ -350,7 +531,7 @@ export function PipEntity({
         </mesh>
 
         {/* ================= EXPRESSIVE FACE (FRONT +Z) ================= */}
-        {/* Happy curved ^ ^ eyes (visible during watering / cheer) */}
+        {/* Happy curved ^ ^ eyes (visible during watering / cheer / petting / munching / swinging) */}
         <group ref={happyEyesRef} position={[0, 0.08, 0.455]}>
           {/* Left ^ eye */}
           <mesh position={[-0.18, 0.02, 0]} rotation={[0, 0, 0.56]}>
