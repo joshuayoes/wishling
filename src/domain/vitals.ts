@@ -1,3 +1,4 @@
+import { playBonusForDay } from './play';
 import { DAILY_STEP_GOAL } from './steps';
 import { addLocalDays, DAY_MS, startOfLocalDay } from './time';
 import type {
@@ -12,7 +13,11 @@ import type {
   WishlingVitals,
 } from './wishling';
 
-/** Carter's per-day ledger. Health is replayed from history, never stored. */
+/**
+ * Carter's per-day ledger. Health is replayed from history, never stored.
+ * Yard play adds a small treat on top (see `PLAY_RULES` in ./play): a lift for the rest of
+ * today only. It is never banked, so it can't change when (or whether) a Wishling dies.
+ */
 export const HEALTH_RULES = {
   start: 60,
   max: 100,
@@ -88,13 +93,19 @@ function replayLedger(wishling: Wishling, simulatedNow: number): Ledger {
   let health: number = HEALTH_RULES.start;
   let deathAt: number | null = null;
   let todayStatus: TodayStatus = 'pending';
+  /** Today's play treat: a lift for the rest of the day, never carried into the ledger. */
+  let openDayPlayBonus = 0;
   const lastDayStart = startOfLocalDay(until);
 
   for (let dayStart = startOfLocalDay(wishling.createdAt); dayStart <= lastDayStart; dayStart = addLocalDays(dayStart, 1)) {
     const dayEnd = addLocalDays(dayStart, 1);
     const isComplete = dayEnd <= until;
     const verdict = judgeDay(wishling, checkIns, dayStart, isComplete);
-    if (!isComplete) todayStatus = verdict === 'fulfilled' || verdict === 'violated' ? verdict : 'pending';
+    if (!isComplete) {
+      todayStatus = verdict === 'fulfilled' || verdict === 'violated' ? verdict : 'pending';
+      // A slip spoils the treat; otherwise today's play lifts Pip until midnight.
+      openDayPlayBonus = verdict === 'violated' ? 0 : playBonusForDay(wishling, dayStart);
+    }
     if (verdict === 'pending') continue;
 
     const steps = stepsRecordedFor(wishling, dayStart);
@@ -109,7 +120,8 @@ function replayLedger(wishling: Wishling, simulatedNow: number): Ledger {
   }
 
   if (wishling.diedAt !== null) return { days, health: 0, deathAt: wishling.diedAt, todayStatus };
-  return { days, health, deathAt, todayStatus };
+  if (deathAt !== null) return { days, health, deathAt, todayStatus };
+  return { days, health: Math.min(HEALTH_RULES.max, health + openDayPlayBonus), deathAt, todayStatus };
 }
 
 /** Every judged day, oldest first: finished days plus today if it's already decided. Frozen at death. */

@@ -31,6 +31,16 @@ export type DailyStepRecord = {
   steps: number;
 };
 
+/** Kinds of yard play that earn a small health treat (see `src/domain/play.ts`). */
+export type PlayKind = 'pet' | 'fetch' | 'apple' | 'swing';
+
+/** The distinct kinds of play on one local day. */
+export type PlayDayRecord = {
+  /** Local midnight of the (simulated) day. */
+  dayStartMs: number;
+  kinds: Array<PlayKind>;
+};
+
 export type EulogySource = 'onDevice' | 'template';
 
 /** The one pet. All health is derived from `checkIns` + `dailySteps` + the simulated clock; nothing decays in storage. */
@@ -44,6 +54,8 @@ export type Wishling = {
   checkIns: Array<CheckIn>;
   /** Per-day step totals (only days the step source reported). At most one record per day. */
   dailySteps: Array<DailyStepRecord>;
+  /** Yard play per day (optional: pets saved before play counted have none). */
+  playDays?: Array<PlayDayRecord>;
   /** Stamped once when death is first observed; never cleared. */
   diedAt: number | null;
   eulogy: string | null;
