@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { PipSceneView } from '@/components/PipSceneView';
+import type { PipLook } from '@/domain/traits';
 import type { PipCondition, SceneCameraMode, ScenePhase } from '@/scene/pipCondition';
 
 type PipStageDomProps = {
@@ -15,6 +16,8 @@ type PipStageDomProps = {
   /** Native safe-area insets; the WebView can't read them itself. */
   safeTop: number;
   safeBottom: number;
+  /** Per-wish look; a plain object, so it serializes across the DOM bridge. */
+  look?: PipLook;
   /** Native action: called about once a second with the WebView's render rate. */
   onFps?: (framesPerSecond: number) => Promise<void>;
   dom?: import('expo/dom').DOMProps;
@@ -34,6 +37,7 @@ export default function PipStageDom({
   showHud,
   safeTop,
   safeBottom,
+  look,
   onFps,
 }: PipStageDomProps) {
   const conditionRef = useRef<PipCondition>({ hunger, isDead });
@@ -53,6 +57,7 @@ export default function PipStageDom({
           onFps={onFps}
           phase={phase}
           showHud={showHud}
+          look={look}
         />
       </div>
     </SafeAreaProvider>

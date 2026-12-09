@@ -35,3 +35,35 @@ describe('evidenceSourcesForWish', () => {
     expect(evidenceSourcesForWish({ intent: 'start', goal: 'HIT THE GYM' })).toEqual(['location', 'manual']);
   });
 });
+
+describe('evidenceSourcesForWish: audience-style wishes', () => {
+  const sources = (goal: string, intent: 'start' | 'stop' = 'start') => evidenceSourcesForWish({ intent, goal });
+
+  it('reads motion from jogging, stairs and workouts', () => {
+    expect(sources('jog every morning')).toEqual(['motion', 'manual']);
+    expect(sources('take the stairs at work')).toEqual(['motion', 'manual']);
+    expect(sources('work out three times a week')).toEqual(['motion', 'manual']);
+    expect(sources('exercise before breakfast')).toEqual(['motion', 'manual']);
+    expect(sources('run a 5k')).toEqual(['motion', 'manual']);
+    expect(sources('stop running late', 'stop')).toEqual(['motion', 'manual']);
+  });
+
+  it('reads location from the gym, commute, office and beach', () => {
+    expect(sources('go to the gym 3x a week')).toEqual(['location', 'manual']);
+    expect(sources('bike my commute')).toEqual(['location', 'manual']);
+    expect(sources('walk to the office')).toEqual(['motion', 'location', 'manual']);
+    expect(sources('walk on the beach at sunset')).toEqual(['motion', 'location', 'manual']);
+  });
+
+  it('asks only for manual check-ins when nothing matches', () => {
+    expect(sources('stop doom-scrolling after 11pm', 'stop')).toEqual(['manual']);
+    expect(sources('read 20 pages a night')).toEqual(['manual']);
+  });
+
+  it('does not match keywords inside other words', () => {
+    expect(sources('learn gymnastics')).toEqual(['manual']);
+    expect(sources('stop parking illegally', 'stop')).toEqual(['manual']);
+    expect(sources('finish my schoolwork')).toEqual(['manual']);
+    expect(sources('prune the shrubs')).toEqual(['manual']);
+  });
+});
