@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { LogBox, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -7,10 +7,13 @@ import type { PipLook } from '@/domain/traits';
 import { useDeviceTilt } from '@/hooks/use-device-tilt';
 import type { SceneCondition } from '@/domain/wishling';
 import type { SceneCameraMode, ScenePhase } from '@/scene/pipCondition';
-import type { YardHapticKind } from '@/scene/yardInteractionState';
+import type { YardHapticKind, YardPlayKind } from '@/scene/yardInteractionState';
 import { haptics } from '@/services/haptics';
+import { clearCameraHandoff, peekCameraHandoff } from '@/services/stageHandoff';
+import { useWishlingStore } from '@/state/wishling';
 
 import PipStageDom, { type PipStageDomHandle } from './PipStageDom';
+import { PlayTreatToast } from './PlayTreatToast';
 
 // Expo's DOM wrapper pushes props with injectJavaScript before the native DomWebView is
 // attached; that first call rejects, and the props are re-sent on load. Harmless race.
@@ -56,6 +59,13 @@ export function PipStage({
     if (typeof setTilt === 'function') setTilt(offset.azimuth, offset.polar);
   }, []);
   useDeviceTilt(tiltEnabled && phase === 'pet', `${cameraMode}:${phase}`, sendTilt);
+  // Right after the hatch, open on setup's close-up and ease out to this screen's own view.
+  const [introCameraFrom] = useState(peekCameraHandoff);
+  useEffect(() => clearCameraHandoff(), []);
+  // Play only earns a treat once a pet exists and is alive; the store checks both.
+  const onPlay = useCallback(async (kind: YardPlayKind) => {
+    useWishlingStore.getState().recordPlay(kind);
+  }, []);
   return (
     <View style={styles.stage}>
       <PipStageDom
@@ -70,6 +80,8 @@ export function PipStage({
         look={look}
         onFps={onFps ? async (framesPerSecond: number) => onFps(framesPerSecond) : undefined}
         onHaptic={async (kind: YardHapticKind) => haptics.yard(kind)}
+        onPlay={phase === 'pet' ? onPlay : undefined}
+        introCameraFrom={introCameraFrom}
         dom={{
           style: styles.webView,
           scrollEnabled: false,
@@ -77,6 +89,7 @@ export function PipStage({
           matchContents: false,
         }}
       />
+      {phase === 'pet' && <PlayTreatToast />}
     </View>
   );
 }

@@ -1,4 +1,4 @@
-import { haptics } from '@/services/haptics';
+import { handOffCameraShot } from '@/services/stageHandoff';
 import { Slot, usePathname } from 'expo-router';
 import { useEffect } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -32,14 +32,16 @@ export default function SetupLayout() {
   // The look is only revealed once the wish is entered: the egg on the wish step stays default.
   const look = pathname.endsWith('/wish') ? undefined : lookForWish({ intent, goal });
 
+  // The hatch itself (and its haptics) plays in the 3D scene when the phase flips to 'pet'.
+  // Leave a note so the pet screen opens on the same close-up before easing out.
   useEffect(() => {
-    if (hatched) void haptics.hatch();
+    if (hatched) handOffCameraShot('closeup');
   }, [hatched]);
 
   return (
     <View style={styles.root}>
       <View style={[styles.stage, { height: height * STAGE_HEIGHT_FRACTION }]}>
-        <PipStage condition={HEALTHY} cameraMode="yard" phase={hatched ? 'pet' : 'egg'} look={look} />
+        <PipStage condition={HEALTHY} cameraMode="closeup" phase={hatched ? 'pet' : 'egg'} look={look} />
       </View>
       <Wordmark style={[styles.wordmark, { top: insets.top + 2 }]} />
       {/* Slot, not a native stack: native screens paint an opaque background over the yard. */}

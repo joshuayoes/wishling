@@ -5,8 +5,18 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import { createDemoWishling } from '@/domain/seed';
 import { applyDailySteps, type DailyStepSource } from '@/domain/steps';
 import { type StepMode, syncStepsBetween } from '@/domain/stepSync';
-import { deathTimestamp } from '@/domain/vitals';
-import type { CheckIn, CheckInSource, DailyStepRecord, EulogySource, Wish, Wishling } from '@/domain/wishling';
+import { PLAY_RULES, withPlayRecorded } from '@/domain/play';
+import { startOfLocalDay } from '@/domain/time';
+import { deathTimestamp, deriveWishlingVitals } from '@/domain/vitals';
+import type {
+  CheckIn,
+  CheckInSource,
+  DailyStepRecord,
+  EulogySource,
+  PlayKind,
+  Wish,
+  Wishling,
+} from '@/domain/wishling';
 
 import { getSimulatedNow } from './clock';
 
@@ -32,6 +42,13 @@ type WishlingState = {
   /** Stamps diedAt at the true moment of death (end of the day health hit 0). Idempotent; no-op while alive. */
   markDead: () => void;
   setEulogy: (text: string, source: EulogySource) => void;
+  /**
+   * Yard play: records a kind of play for the simulated day and returns the health it added
+   * (0 if already played that way today, at the daily cap, too weak to play, dead, or no pet).
+   */
+  recordPlay: (kind: PlayKind) => number;
+  /** The last play treat that actually raised health, for the "+2 ❤️" float. Not persisted. */
+  lastPlayBonus: { amount: number; id: number } | null;
   seedDemo: () => void;
   reset: () => void;
 };
@@ -143,6 +160,21 @@ export const useWishlingStore = create<WishlingState>()(
           if (!wishling) return;
           set({ wishling: { ...wishling, eulogy: text, eulogySource: source } });
         },
+
+        recordPlay: (kind) => {
+          const wishling = get().wishling;
+          if (!wishling || wishling.diedAt !== null) return 0;
+          const now = getSimulatedNow();
+          const before = deriveWishlingVitals(wishling, now);
+          if (before.lifeState === 'dead' || before.health < PLAY_RULES.minHealthToPlay) return 0;
+          const updated = withPlayRecorded(wishling, startOfLocalDay(now), kind);
+          if (updated === wishling) return 0;
+          const amount = deriveWishlingVitals(updated, now).health - before.health;
+          const previousId = get().lastPlayBonus?.id ?? 0;
+          set({ wishling: updated, ...(amount > 0 ? { lastPlayBonus: { amount, id: previousId + 1 } } : {}) });
+          return amount;
+        },
+        lastPlayBonus: null,
 
         seedDemo: () => set({ wishling: createDemoWishling(getSimulatedNow()) }),
 

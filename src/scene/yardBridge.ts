@@ -1,4 +1,4 @@
-import { type PlayLevel, type YardHapticKind, type YardInteractionState } from './yardInteractionState';
+import { type PlayLevel, type YardHapticKind, type YardInteractionState, type YardPlayKind } from './yardInteractionState';
 
 /**
  * Scene-wide link between yard play and the app.
@@ -11,12 +11,18 @@ import { type PlayLevel, type YardHapticKind, type YardInteractionState } from '
 export const yardBridge: {
   playLevel: PlayLevel;
   onHaptic: ((kind: YardHapticKind) => void) | undefined;
+  onPlay?: ((kind: YardPlayKind) => void) | undefined;
   yardState: YardInteractionState | undefined;
 } = {
   playLevel: 'full',
   onHaptic: undefined,
+  onPlay: undefined,
   yardState: undefined,
 };
+
+/** Don't send the same kind of play across the bridge more than once in this window. */
+const PLAY_EVENT_MIN_GAP_MS = 1500;
+const lastPlaySentAt = new Map<YardPlayKind, number>();
 
 /**
  * True while a finger holds Pip or a toy. The camera's one-finger orbit checks this so dragging
@@ -34,6 +40,19 @@ export function setYardBridge(next: typeof yardBridge): void {
 
 export function yardHaptic(kind: YardHapticKind): void {
   yardBridge.onHaptic?.(kind);
+}
+
+/**
+ * A moment of real play (a petting session, a thrown ball, an apple eaten, a swing ride). Only
+ * full play counts: a starving Pip just wiggles, and that earns nothing. Native decides the
+ * actual health treat (once per kind per day, capped), so repeats here are harmless.
+ */
+export function yardPlay(kind: YardPlayKind): void {
+  if (!canPlayHard() || !yardBridge.onPlay) return;
+  const now = Date.now();
+  if (now - (lastPlaySentAt.get(kind) ?? 0) < PLAY_EVENT_MIN_GAP_MS) return;
+  lastPlaySentAt.set(kind, now);
+  yardBridge.onPlay(kind);
 }
 
 /** Whether a toy or Pip may be grabbed right now. */

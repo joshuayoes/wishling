@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber';
-import { type MutableRefObject, useRef } from 'react';
+import { type MutableRefObject, useRef, useState } from 'react';
 import * as THREE from 'three';
 
 import { CameraRig } from './CameraRig';
@@ -13,13 +13,15 @@ import { type PipLook } from '@/domain/traits';
 
 import { YardProps } from './environment/YardProps';
 import { type OrbitControllerState } from './orbitState';
+import { HATCH_TIMELINE, hatchHapticsBetween, pipArrivalScale } from './hatchTimeline';
 import { FpsProbe, type PipCondition, type SceneCameraMode, type ScenePhase } from './pipCondition';
-import { setYardBridge } from './yardBridge';
+import { setYardBridge, yardHaptic } from './yardBridge';
 import {
   createInitialYardInteractionState,
   playLevelFor,
   type YardHapticKind,
   type YardInteractionState,
+  type YardPlayKind,
 } from './yardInteractionState';
 
 interface PipBackyardSceneProps {
@@ -34,6 +36,15 @@ interface PipBackyardSceneProps {
   onHaptic?: (kind: YardHapticKind) => void;
   /** Per-wish look for Pip (colours, freckles, size, tilt). Omitted = default Pip. */
   look?: PipLook;
+  /** Yard play that earns a health treat, forwarded to native (which decides the bonus). */
+  onPlay?: (kind: YardPlayKind) => void;
+  /** Start framed as this camera mode and ease into `cameraMode` (the post-hatch hand-off). */
+  introCameraFrom?: SceneCameraMode;
+}
+
+/** Whether the OS asks for less motion (WKWebView reflects the iOS Reduce Motion setting). */
+function prefersReducedMotion(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 }
 
 export function PipBackyardScene({
@@ -45,8 +56,22 @@ export function PipBackyardScene({
   phase = 'pet',
   onHaptic,
   look,
+  onPlay,
+  introCameraFrom,
 }: PipBackyardSceneProps) {
   const ballStateRef = useRef(createInitialBallState());
+  // The hatch plays when the phase goes egg → pet in this same scene (setup's name step), so the
+  // egg turns into Pip in one continuous shot. Adjusting state during render avoids a frame of
+  // Pip without the egg.
+  const [previousPhase, setPreviousPhase] = useState(phase);
+  const [isHatching, setIsHatching] = useState(false);
+  if (phase !== previousPhase) {
+    setPreviousPhase(phase);
+    setIsHatching(previousPhase === 'egg' && phase === 'pet');
+  }
+  const [reducedMotion] = useState(prefersReducedMotion);
+  const hatchClockRef = useRef<number | null>(null);
+  const arrivalRef = useRef(1);
   const isSproutWateredRef = useRef(false);
   const pipFocusRef = useRef(new THREE.Vector3(-0.14, 0.55, 2.18));
   // Shared interaction state: apples, tire swing, gate, petting, and active drag target
@@ -81,7 +106,7 @@ export function PipBackyardScene({
       <directionalLight position={[-6, 5, -7]} intensity={0.35} color="#b7d4ff" />
 
       {/* Interactive spherical orbit camera */}
-      <CameraRig orbitRef={orbitRef} mode={cameraMode} focusRef={pipFocusRef} />
+      <CameraRig orbitRef={orbitRef} mode={cameraMode} focusRef={pipFocusRef} introFrom={introCameraFrom} />
       {onFps && <FpsProbe onFps={onFps} />}
 
       {/* Full 360-degree environment */}
@@ -92,9 +117,26 @@ export function PipBackyardScene({
         isSproutWateredRef={isSproutWateredRef}
         yardStateRef={yardStateRef}
       />
-      <YardBridgeSync conditionRef={conditionRef} phase={phase} onHaptic={onHaptic} yardStateRef={yardStateRef} />
+      <YardBridgeSync
+        conditionRef={conditionRef}
+        phase={phase}
+        onHaptic={onHaptic}
+        onPlay={onPlay}
+        yardStateRef={yardStateRef}
+      />
+      {isHatching && (
+        <HatchDirector
+          hatchClockRef={hatchClockRef}
+          arrivalRef={arrivalRef}
+          reducedMotion={reducedMotion}
+        />
+      )}
 
       {/* Pip — independent animated wandering pet entity (its egg before hatching, its grave after) */}
+      {isHatching && (
+        // The bursting egg; its halves stay on the grass by the nest afterwards.
+        <EggEntity hatchClockRef={hatchClockRef} reducedMotion={reducedMotion} />
+      )}
       {phase === 'egg' ? (
         <EggEntity focusRef={pipFocusRef} />
       ) : phase === 'memorial' ? (
@@ -108,30 +150,67 @@ export function PipBackyardScene({
           conditionRef={conditionRef}
           focusRef={pipFocusRef}
           look={look}
+          arrivalRef={isHatching ? arrivalRef : undefined}
         />
       )}
     </>
   );
 }
 
-/** Keeps the yard bridge's haptic sink and play level in step with Pip's condition every frame. */
+/** Keeps the yard bridge's haptic and play sinks and play level in step with Pip's condition every frame. */
 function YardBridgeSync({
   conditionRef,
   phase,
   onHaptic,
+  onPlay,
   yardStateRef,
 }: {
   yardStateRef: MutableRefObject<YardInteractionState>;
   conditionRef?: MutableRefObject<PipCondition>;
   phase: ScenePhase;
   onHaptic?: (kind: YardHapticKind) => void;
+  onPlay?: (kind: YardPlayKind) => void;
 }) {
   useFrame(() => {
     setYardBridge({
       onHaptic,
+      onPlay,
       yardState: yardStateRef.current,
       playLevel: playLevelFor(phase, conditionRef?.current),
     });
+  });
+  return null;
+}
+
+/**
+ * Runs the hatch clock: one timeline drives the egg's wobble, crack and burst, Pip's pop-in
+ * size, and the haptic beats (a tick per shake, the hatch thump on the burst).
+ */
+function HatchDirector({
+  hatchClockRef,
+  arrivalRef,
+  reducedMotion,
+}: {
+  hatchClockRef: MutableRefObject<number | null>;
+  arrivalRef: MutableRefObject<number>;
+  reducedMotion: boolean;
+}) {
+  const startedAtRef = useRef<number | null>(null);
+  useFrame(({ clock }) => {
+    const now = clock.getElapsedTime();
+    if (startedAtRef.current === null) {
+      startedAtRef.current = now;
+      hatchClockRef.current = 0;
+      arrivalRef.current = pipArrivalScale(0, reducedMotion);
+      for (const beat of hatchHapticsBetween(-1, 0, reducedMotion)) yardHaptic(beat);
+      return;
+    }
+    const previousT = hatchClockRef.current ?? 0;
+    // Hold the clock at the end so the shell halves stay put by the nest.
+    const t = Math.min(now - startedAtRef.current, HATCH_TIMELINE.doneAt);
+    hatchClockRef.current = t;
+    arrivalRef.current = t >= HATCH_TIMELINE.doneAt ? 1 : pipArrivalScale(t, reducedMotion);
+    for (const beat of hatchHapticsBetween(previousT, t, reducedMotion)) yardHaptic(beat);
   });
   return null;
 }

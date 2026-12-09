@@ -39,7 +39,7 @@ export const haptics = {
   /** A stop-wish slip. */
   slip: () => void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning),
 
-  /** Yard play (from the 3D scene). Play is cosmetic, so these stay lighter than the life beats. */
+  /** Yard moments from the 3D scene: play (lighter than the life beats) and the hatch, synced to its frames. */
   yard: (kind: YardHapticKind) => {
     switch (kind) {
       case 'petTick':
@@ -54,6 +54,10 @@ export const haptics = {
         return void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
       case 'pipEats':
         return void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      case 'hatchTick':
+        return void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      case 'hatchBurst':
+        return void haptics.hatch();
     }
   },
 
