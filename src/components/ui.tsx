@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import {
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -10,32 +9,110 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
+import Animated, {
+  ReduceMotion,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+  ZoomIn,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-/** Carter's garden palette (mockups 01–04). */
+import {
+  colors,
+  DISPLAY_MAX_FONT_SCALE,
+  MIN_TAP_SIZE,
+  radii,
+  shadows,
+  spacing,
+  type,
+} from '@/theme';
+
+/**
+ * Back-compat palette (older screens and the stats sheet read these names).
+ * New code should import `colors` from `@/theme`.
+ */
 export const palette = {
-  cream: '#FBF4E6',
-  card: '#FFFCF5',
-  ink: '#4A2C1A',
-  muted: '#6E5848',
-  line: '#E4D7C0',
-  pill: '#EDE3CB',
-  pillInk: '#5C4A2E',
-  /** Primary action green. */
-  accent: '#2F6B2C',
-  accentSoft: '#E3EDD9',
-  leaf: '#5E9B4A',
-  amber: '#D9A13B',
-  danger: '#B5443A',
-  grey: '#9AA0A6',
-  sky: '#7fb7ff',
+  cream: colors.cream,
+  card: colors.surface,
+  ink: colors.ink,
+  muted: colors.inkMuted,
+  line: colors.line,
+  pill: colors.chip,
+  pillInk: colors.chipInk,
+  accent: colors.primary,
+  accentSoft: colors.primarySoft,
+  leaf: colors.leaf,
+  amber: colors.amber,
+  danger: colors.danger,
+  grey: colors.grey,
+  sky: colors.sky,
 };
 
-/** Headline face: New York (the system serif) on iOS, bold. */
-export const titleFont: TextStyle = {
-  fontFamily: Platform.select({ ios: 'ui-serif', default: 'serif' }),
-  fontWeight: '800',
-};
+/** Headline face: Fredoka Bold (rounded, from the mockups). */
+export const titleFont: TextStyle = { fontFamily: type.title.fontFamily };
+
+const PRESS_SCALE = 0.96;
+const SPRING = { damping: 14, stiffness: 320, mass: 0.6 };
+
+/**
+ * Pressable that squishes a little when held (Reanimated). Skips the squish when the user
+ * has Reduce Motion on.
+ */
+export function Squishy({
+  children,
+  onPress,
+  onLongPress,
+  delayLongPress,
+  disabled,
+  style,
+  containerStyle,
+  accessibilityLabel,
+  accessibilityRole = 'button',
+  accessibilityState,
+  hitSlop,
+  testID,
+}: {
+  children: ReactNode;
+  onPress?: () => void;
+  onLongPress?: () => void;
+  delayLongPress?: number;
+  disabled?: boolean;
+  style?: StyleProp<ViewStyle>;
+  /** Layout of the touch area itself (e.g. `flex: 1` in a row). */
+  containerStyle?: StyleProp<ViewStyle>;
+  accessibilityLabel?: string;
+  accessibilityRole?: 'button' | 'radio' | 'text';
+  accessibilityState?: { selected?: boolean; disabled?: boolean; checked?: boolean };
+  hitSlop?: number;
+  testID?: string;
+}) {
+  const reduceMotion = useReducedMotion();
+  const scale = useSharedValue(1);
+  const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const pressTo = (value: number) => {
+    if (reduceMotion) return;
+    scale.value = withSpring(value, SPRING);
+  };
+  return (
+    <Pressable
+      accessibilityRole={accessibilityRole}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ disabled: !!disabled, ...accessibilityState }}
+      disabled={disabled}
+      onPress={onPress}
+      onLongPress={onLongPress}
+      delayLongPress={delayLongPress}
+      onPressIn={() => pressTo(PRESS_SCALE)}
+      onPressOut={() => pressTo(1)}
+      hitSlop={hitSlop}
+      style={containerStyle}
+      testID={testID}>
+      <Animated.View style={[style, animatedStyle]}>{children}</Animated.View>
+    </Pressable>
+  );
+}
 
 type ButtonProps = {
   label: string;
@@ -46,22 +123,24 @@ type ButtonProps = {
   testID?: string;
 };
 
+/** Chunky pill button with a darker bottom edge, like a garden-gate sign. */
 export function Button({ label, onPress, variant = 'primary', disabled = false, style, testID }: ButtonProps) {
   return (
-    <Pressable
-      accessibilityRole="button"
-      testID={testID}
+    <Squishy
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [
+      testID={testID}
+      accessibilityLabel={label}
+      style={[
         styles.button,
         variant === 'primary' && styles.primary,
         variant === 'secondary' && styles.secondary,
         variant === 'ghost' && styles.ghost,
-        (pressed || disabled) && { opacity: disabled ? 0.4 : 0.8 },
+        disabled && styles.disabled,
         style,
       ]}>
       <Text
+        maxFontSizeMultiplier={DISPLAY_MAX_FONT_SCALE}
         style={[
           styles.buttonLabel,
           variant === 'secondary' && styles.buttonLabelSecondary,
@@ -69,16 +148,87 @@ export function Button({ label, onPress, variant = 'primary', disabled = false, 
         ]}>
         {label}
       </Text>
-    </Pressable>
+    </Squishy>
   );
 }
 
-/** Small rounded label, e.g. "1 of 3". */
+/** Small rounded chip, e.g. "1 of 3". */
 export function Pill({ label, style }: { label: string; style?: StyleProp<ViewStyle> }) {
   return (
     <View style={[styles.pill, style]}>
-      <Text style={styles.pillLabel}>{label}</Text>
+      <Text maxFontSizeMultiplier={DISPLAY_MAX_FONT_SCALE} style={styles.pillLabel}>
+        {label}
+      </Text>
     </View>
+  );
+}
+
+/** Three little sparkle strokes, like the "!" marks around Pip in the mockups. Decorative. */
+export function Sparkles({ color = colors.sparkle, style }: { color?: string; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.sparkles, style]}>
+      <View style={[styles.sparkle, { backgroundColor: color, transform: [{ rotate: '-35deg' }], left: 0, top: 8 }]} />
+      <View style={[styles.sparkle, { backgroundColor: color, height: 12, left: 9, top: 0 }]} />
+      <View style={[styles.sparkle, { backgroundColor: color, transform: [{ rotate: '35deg' }], left: 18, top: 8 }]} />
+    </View>
+  );
+}
+
+/** Speech bubble with a soft rounded tail pointing down at the pet. Bounces in. */
+export function SpeechBubble({ text, style, dark = false }: { text: string; style?: StyleProp<ViewStyle>; dark?: boolean }) {
+  return (
+    <Animated.View
+      entering={ZoomIn.springify().damping(12).reduceMotion(ReduceMotion.System)}
+      pointerEvents="none"
+      accessibilityLiveRegion="polite"
+      style={[styles.bubbleWrap, style]}>
+      <View style={[styles.bubble, dark && styles.bubbleDark]}>
+        <Text maxFontSizeMultiplier={DISPLAY_MAX_FONT_SCALE} style={[styles.bubbleLabel, dark && styles.bubbleLabelDark]}>
+          {text}
+        </Text>
+      </View>
+      <View style={[styles.bubbleTail, dark && styles.bubbleDark]} />
+      {!dark && <Sparkles style={styles.bubbleSparkles} />}
+    </Animated.View>
+  );
+}
+
+/** Rounded name badge: "Clover / Trail Sprout". Bounces in on arrival. */
+export function NameBadge({ name, species, accentColor }: { name: string; species: string; accentColor: string }) {
+  return (
+    <Animated.View
+      entering={ZoomIn.springify().damping(13).delay(120).reduceMotion(ReduceMotion.System)}
+      accessible
+      accessibilityLabel={`${name}, ${species}`}
+      style={[styles.badge, { borderColor: accentColor }]}>
+      <Text maxFontSizeMultiplier={DISPLAY_MAX_FONT_SCALE} style={styles.badgeName} numberOfLines={1}>
+        {name}
+      </Text>
+      <Text maxFontSizeMultiplier={DISPLAY_MAX_FONT_SCALE} style={[styles.badgeSpecies, { color: accentColor }]}>
+        {species}
+      </Text>
+    </Animated.View>
+  );
+}
+
+/** Round icon button over the yard (camera toggle, skip a day). 44pt target. */
+export function IconBubble({
+  glyph,
+  onPress,
+  accessibilityLabel,
+  testID,
+}: {
+  glyph: string;
+  onPress: () => void;
+  accessibilityLabel: string;
+  testID?: string;
+}) {
+  return (
+    <Squishy onPress={onPress} accessibilityLabel={accessibilityLabel} testID={testID} style={styles.iconBubble}>
+      <Text style={styles.iconBubbleGlyph} maxFontSizeMultiplier={1}>
+        {glyph}
+      </Text>
+    </Squishy>
   );
 }
 
@@ -98,9 +248,9 @@ export function SetupCard({ step, title, subtitle, children, footer }: SetupCard
   const insets = useSafeAreaInsets();
   return (
     <KeyboardAvoidingView behavior="padding" style={styles.cardHost} pointerEvents="box-none">
-      <View style={[styles.card, { paddingBottom: Math.max(insets.bottom, 16) + 4 }]}>
+      <View style={[styles.card, { paddingBottom: Math.max(insets.bottom, spacing.lg) + spacing.xs }]}>
         <Pill label={`${step} of 3`} style={styles.stepPill} />
-        <Text style={styles.title} accessibilityRole="header">
+        <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={DISPLAY_MAX_FONT_SCALE}>
           {title}
         </Text>
         <Text style={styles.subtitle}>{subtitle}</Text>
@@ -111,27 +261,101 @@ export function SetupCard({ step, title, subtitle, children, footer }: SetupCard
   );
 }
 
+/** Shared text-field look for the resolution and name inputs. */
+export const inputStyle: TextStyle = {
+  backgroundColor: colors.surface,
+  borderRadius: radii.control,
+  borderWidth: 2,
+  borderColor: colors.line,
+  paddingHorizontal: spacing.lg,
+  paddingVertical: 13,
+  minHeight: 52,
+  fontSize: 17,
+  color: colors.ink,
+};
+export const inputFocusedStyle: TextStyle = { borderColor: colors.primary };
+export const fieldLabelStyle: TextStyle = { ...type.label, color: colors.ink, marginTop: spacing.xs };
+
 const styles = StyleSheet.create({
   cardHost: { flex: 1, justifyContent: 'flex-end' },
   card: {
-    backgroundColor: palette.cream,
-    borderTopLeftRadius: 36,
-    borderTopRightRadius: 36,
-    paddingHorizontal: 24,
-    paddingTop: 22,
+    backgroundColor: colors.cream,
+    borderTopLeftRadius: radii.card + 8,
+    borderTopRightRadius: radii.card + 8,
+    paddingHorizontal: spacing.xl,
+    paddingTop: 20,
+    ...shadows.card,
   },
   stepPill: { alignSelf: 'center', marginBottom: 10 },
-  title: { ...titleFont, fontSize: 32, color: palette.ink, textAlign: 'center' },
-  subtitle: { fontSize: 16, lineHeight: 22, color: palette.muted, textAlign: 'center', marginTop: 6 },
-  body: { marginTop: 18, gap: 12 },
-  footer: { gap: 6, marginTop: 18 },
-  pill: { backgroundColor: palette.pill, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 4 },
-  pillLabel: { fontSize: 13, fontWeight: '700', color: palette.pillInk },
-  button: { borderRadius: 16, paddingVertical: 15, paddingHorizontal: 20, alignItems: 'center' },
-  primary: { backgroundColor: palette.accent },
-  secondary: { backgroundColor: palette.card, borderWidth: 1.5, borderColor: palette.line },
-  ghost: { backgroundColor: 'transparent', paddingVertical: 8 },
-  buttonLabel: { fontSize: 18, fontWeight: '700', color: '#FFFFFF' },
-  buttonLabelSecondary: { color: palette.ink },
-  buttonLabelGhost: { color: palette.ink, fontSize: 15, textDecorationLine: 'underline' },
+  title: { ...type.title, color: colors.ink, textAlign: 'center' },
+  subtitle: { ...type.body, color: colors.inkMuted, textAlign: 'center', marginTop: 4 },
+  body: { marginTop: 18, gap: spacing.md },
+  footer: { gap: spacing.xs, marginTop: 18 },
+  pill: { backgroundColor: colors.chip, borderRadius: radii.pill, paddingHorizontal: 14, paddingVertical: 5 },
+  pillLabel: { ...type.chip, color: colors.chipInk },
+  button: {
+    minHeight: 56,
+    borderRadius: radii.pill,
+    paddingHorizontal: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  primary: { backgroundColor: colors.primary, borderBottomWidth: 4, borderBottomColor: colors.primaryDeep },
+  secondary: {
+    backgroundColor: colors.surface,
+    borderWidth: 2,
+    borderColor: colors.line,
+    borderBottomWidth: 4,
+    borderBottomColor: colors.secondaryDeep,
+  },
+  ghost: { backgroundColor: 'transparent', minHeight: MIN_TAP_SIZE },
+  disabled: { opacity: 0.45 },
+  buttonLabel: { ...type.button, color: '#FFFFFF' },
+  buttonLabelSecondary: { color: colors.ink },
+  buttonLabelGhost: { ...type.label, color: colors.ink, textDecorationLine: 'underline' },
+  sparkles: { width: 22, height: 18 },
+  sparkle: { position: 'absolute', width: 4, height: 10, borderRadius: 2 },
+  bubbleWrap: { alignItems: 'center' },
+  bubble: {
+    backgroundColor: colors.bubble,
+    borderRadius: radii.pill,
+    paddingHorizontal: 20,
+    paddingVertical: 11,
+    ...shadows.soft,
+  },
+  bubbleDark: { backgroundColor: colors.ink },
+  bubbleLabel: { ...type.bubble, color: colors.ink, textAlign: 'center' },
+  bubbleLabelDark: { color: '#FFFFFF' },
+  bubbleTail: {
+    width: 16,
+    height: 16,
+    marginTop: -10,
+    backgroundColor: colors.bubble,
+    borderRadius: 4,
+    transform: [{ rotate: '45deg' }],
+  },
+  bubbleSparkles: { position: 'absolute', right: -14, top: -12, transform: [{ rotate: '20deg' }] },
+  badge: {
+    backgroundColor: colors.cream,
+    borderRadius: radii.control,
+    borderWidth: 2.5,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    maxWidth: 230,
+    ...shadows.soft,
+  },
+  badgeName: { ...type.badgeName, color: colors.ink },
+  badgeSpecies: { ...type.badgeSub },
+  iconBubble: {
+    width: MIN_TAP_SIZE + 4,
+    height: MIN_TAP_SIZE + 4,
+    borderRadius: radii.pill,
+    backgroundColor: 'rgba(251,244,230,0.95)',
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.9)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...shadows.soft,
+  },
+  iconBubbleGlyph: { fontSize: 20 },
 });
