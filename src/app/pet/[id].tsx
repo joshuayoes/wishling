@@ -193,7 +193,7 @@ const styles = StyleSheet.create({
   header: { gap: 4 },
   name: { fontSize: 34, fontWeight: '800', color: palette.ink },
   wish: { fontSize: 16, color: palette.muted },
-  stageWrap: { height: 340 },
+  stageWrap: { height: 340, borderRadius: 24, overflow: 'hidden' },
   cameraToggle: {
     position: 'absolute',
     top: 12,

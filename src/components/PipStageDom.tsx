@@ -1,0 +1,50 @@
+'use dom';
+
+import { useEffect, useRef } from 'react';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import { PipSceneView } from '@/components/PipSceneView';
+import type { PipCondition, SceneCameraMode } from '@/scene/pipCondition';
+
+type PipStageDomProps = {
+  hunger: number;
+  isDead: boolean;
+  cameraMode: SceneCameraMode;
+  /** Native safe-area insets; the WebView can't read them itself. */
+  safeTop: number;
+  safeBottom: number;
+  /** Native action: called about once a second with the WebView's render rate. */
+  onFps?: (framesPerSecond: number) => Promise<void>;
+  dom?: import('expo/dom').DOMProps;
+};
+
+/**
+ * Runs Carter's three.js / r3f backyard in a WebView (Expo DOM component).
+ * Browser WebGL renders on the iOS Simulator, which native expo-gl does not.
+ * Props cross an async bridge; the scene reads them through a ref so a prop change
+ * never remounts the Canvas.
+ */
+export default function PipStageDom({
+  hunger,
+  isDead,
+  cameraMode,
+  safeTop,
+  safeBottom,
+  onFps,
+}: PipStageDomProps) {
+  const conditionRef = useRef<PipCondition>({ hunger, isDead });
+  useEffect(() => {
+    conditionRef.current = { hunger, isDead };
+  }, [hunger, isDead]);
+  return (
+    <SafeAreaProvider
+      initialMetrics={{
+        frame: { x: 0, y: 0, width: 0, height: 0 },
+        insets: { top: safeTop, bottom: safeBottom, left: 0, right: 0 },
+      }}>
+      <div style={{ position: 'fixed', inset: 0, overflow: 'hidden', background: '#7fb7ff' }}>
+        <PipSceneView conditionRef={conditionRef} cameraMode={cameraMode} onFps={onFps} />
+      </div>
+    </SafeAreaProvider>
+  );
+}
