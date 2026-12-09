@@ -138,7 +138,15 @@ export type YardHapticKind =
   | 'pipEats'
   | 'tap'
   | 'hatchTick'
-  | 'hatchBurst';
+  | 'hatchBurst'
+  // Sound-only moments (no vibration): they ride the same bridge so native can play them.
+  | 'footstepLeft'
+  | 'footstepRight'
+  | 'moodUp'
+  | 'moodDown'
+  | 'appleShake'
+  | 'gateOpen'
+  | 'gateClose';
 
 /** Kinds of play that earn Pip a small health treat (mirrors `PlayKind` in the domain). */
 export type YardPlayKind = 'pet' | 'fetch' | 'apple' | 'swing';

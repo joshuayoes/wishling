@@ -16,6 +16,8 @@ import {
   projectRayToPlane,
   releasePointer,
 } from '../pointerUtils';
+import { footfallCue, happinessCue } from '@/audio/yardSoundCues';
+
 import { canInteract, canPlayHard, yardHaptic, yardPlay } from '../yardBridge';
 import { MUTED_PLAY_SADNESS, type YardInteractionState } from '../yardInteractionState';
 
@@ -153,6 +155,9 @@ export function PipEntity({
   }, []);
 
   const aiRef = useRef(createInitialPipState());
+  // Mood sound: the happiness last cued, and when (scene seconds).
+  const moodCueValueRef = useRef<number | null>(null);
+  const moodCueAtRef = useRef(-Infinity);
   /**
    * Clock time Pip died on screen (drives the fall), or -Infinity when it was already dead on
    * mount (lie still, no replayed fall). null while alive.
@@ -308,7 +313,20 @@ export function PipEntity({
 
     // Step autonomous AI (petting, apples, tire swing, wandering) + beach ball physics,
     // slower as hunger rises. A too-weak Pip doesn't step at all.
-    if (!isTooWeak && !isArriving) stepPipAndBall(pip, ballStateRef.current, delta * (1 - sadness * 0.8), yard);
+    if (!isTooWeak && !isArriving) {
+      const { walkPhase, x, z } = pip;
+      moodCueValueRef.current ??= pip.happiness;
+      stepPipAndBall(pip, ballStateRef.current, delta * (1 - sadness * 0.8), yard);
+      // Sounds (native plays them; the bridge rate-limits footsteps).
+      const footfall = footfallCue(walkPhase, pip.walkPhase, pip.x !== x || pip.z !== z);
+      if (footfall) yardHaptic(footfall === 'pad-left' ? 'footstepLeft' : 'footstepRight');
+      const mood = happinessCue(moodCueValueRef.current, pip.happiness, t - moodCueAtRef.current);
+      if (mood) {
+        moodCueValueRef.current = pip.happiness;
+        moodCueAtRef.current = t;
+        yardHaptic(mood === 'health-up' ? 'moodUp' : 'moodDown');
+      }
+    }
     const activity = isTooWeak || isArriving ? 'idle' : pip.activity;
 
     // Inform YardProps when Pip is actively watering the sprout

@@ -4,7 +4,7 @@ import { AppState } from 'react-native';
 
 import type { YardHapticKind } from '@/scene/yardInteractionState';
 
-import { soundForYardEvent, type YardSound } from './yardSoundCues';
+import { soundForYardEvent, volumeForSound, type YardSound } from './yardSoundCues';
 
 /** Carter's synthesized yard Foley (scripts/generate-yard-sounds.mjs). */
 const YARD_SOUND_ASSETS: Record<YardSound, number> = {
@@ -46,7 +46,9 @@ export function useYardAudio(enabled: boolean): { onYardEvent: (kind: YardHaptic
     }).catch(() => {});
     for (const sound of Object.keys(YARD_SOUND_ASSETS) as Array<YardSound>) {
       try {
-        current.players.set(sound, createAudioPlayer(YARD_SOUND_ASSETS[sound]));
+        const player = createAudioPlayer(YARD_SOUND_ASSETS[sound]);
+        player.volume = volumeForSound(sound);
+        current.players.set(sound, player);
       } catch {
         // A failed clip must never block the yard or the other clips.
       }

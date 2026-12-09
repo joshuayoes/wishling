@@ -38,7 +38,16 @@ export function setYardBridge(next: typeof yardBridge): void {
   Object.assign(yardBridge, next);
 }
 
+/** Footsteps fire every gait contact; cap what crosses the bridge so it isn't flooded. */
+const FOOTSTEP_MIN_GAP_MS = 250;
+let lastFootstepSentAt = 0;
+
 export function yardHaptic(kind: YardHapticKind): void {
+  if (kind === 'footstepLeft' || kind === 'footstepRight') {
+    const now = Date.now();
+    if (now - lastFootstepSentAt < FOOTSTEP_MIN_GAP_MS) return;
+    lastFootstepSentAt = now;
+  }
   yardBridge.onHaptic?.(kind);
 }
 

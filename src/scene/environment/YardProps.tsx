@@ -245,6 +245,7 @@ function GardenGate({
     event.stopPropagation();
     yardStateRef.current.gate.isOpen = !yardStateRef.current.gate.isOpen;
     yardHaptic('tap');
+    yardHaptic(yardStateRef.current.gate.isOpen ? 'gateOpen' : 'gateClose');
   };
 
   return (
@@ -506,6 +507,7 @@ function InteractiveApples({
       event.stopPropagation();
       apple.tapCount += 1;
       apple.shakeTimer = 0.45;
+      yardHaptic('appleShake');
       if (apple.tapCount < APPLE_TAPS_TO_DROP) {
         yardHaptic('tap');
       } else {

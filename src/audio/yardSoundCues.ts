@@ -34,7 +34,29 @@ export function soundForYardEvent(kind: YardHapticKind): YardSound | undefined {
       return 'apple-plop';
     case 'pipEats':
       return 'health-up';
+    // No dedicated ball clip in Carter's set; the plop reads as a soft bounce.
+    case 'ballThrow':
+      return 'apple-plop';
+    case 'appleShake':
+      return 'apple-rustle';
+    case 'footstepLeft':
+      return 'pad-left';
+    case 'footstepRight':
+      return 'pad-right';
+    case 'moodUp':
+      return 'health-up';
+    case 'moodDown':
+      return 'health-down';
+    case 'gateOpen':
+      return 'gate-open';
+    case 'gateClose':
+      return 'gate-close';
     default:
       return undefined;
   }
+}
+
+/** Footsteps play quietly so a wandering Pip doesn't get noisy; everything else at full. */
+export function volumeForSound(sound: YardSound): number {
+  return sound === 'pad-left' || sound === 'pad-right' ? 0.4 : 1;
 }

@@ -58,6 +58,15 @@ export const haptics = {
         return void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       case 'hatchBurst':
         return void haptics.hatch();
+      case 'footstepLeft':
+      case 'footstepRight':
+      case 'moodUp':
+      case 'moodDown':
+      case 'appleShake':
+      case 'gateOpen':
+      case 'gateClose':
+        // Sound-only moments: no vibration.
+        return;
     }
   },
 

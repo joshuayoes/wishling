@@ -1,6 +1,14 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { footfallCue, happinessCue, soundForYardEvent } from '../yardSoundCues';
+import { footfallCue, happinessCue, soundForYardEvent, volumeForSound } from '../yardSoundCues';
+
+describe('volumeForSound', () => {
+  it('plays footsteps quietly and everything else at full volume', () => {
+    expect(volumeForSound('pad-left')).toBe(0.4);
+    expect(volumeForSound('pad-right')).toBe(0.4);
+    expect(volumeForSound('coo')).toBe(1);
+  });
+});
 
 describe('soundForYardEvent', () => {
   it('maps play moments to sounds and keeps hatch beats and taps silent', () => {
@@ -8,6 +16,14 @@ describe('soundForYardEvent', () => {
     expect(soundForYardEvent('swingPush')).toBe('swing');
     expect(soundForYardEvent('appleDrop')).toBe('apple-plop');
     expect(soundForYardEvent('pipEats')).toBe('health-up');
+    expect(soundForYardEvent('ballThrow')).toBe('apple-plop');
+    expect(soundForYardEvent('appleShake')).toBe('apple-rustle');
+    expect(soundForYardEvent('footstepLeft')).toBe('pad-left');
+    expect(soundForYardEvent('footstepRight')).toBe('pad-right');
+    expect(soundForYardEvent('moodUp')).toBe('health-up');
+    expect(soundForYardEvent('moodDown')).toBe('health-down');
+    expect(soundForYardEvent('gateOpen')).toBe('gate-open');
+    expect(soundForYardEvent('gateClose')).toBe('gate-close');
     expect(soundForYardEvent('tap')).toBeUndefined();
     expect(soundForYardEvent('hatchTick')).toBeUndefined();
     expect(soundForYardEvent('hatchBurst')).toBeUndefined();
