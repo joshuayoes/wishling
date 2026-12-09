@@ -42,6 +42,11 @@ interface PipEntityProps {
   focusRef?: MutableRefObject<THREE.Vector3>;
   /** Per-wish look. Omitted = Pip's original colours, size and posture. */
   look?: PipLook;
+  /**
+   * Hatch pop-in: a size multiplier written by the scene's hatch director (0 = not out yet,
+   * 1 = full size). While it's below 1 Pip stays put in the nest. Omitted = always full size.
+   */
+  arrivalRef?: MutableRefObject<number>;
 }
 
 /** Lying on its side: roll (radians) and the lift that keeps the rolled body on the grass. */
@@ -110,6 +115,7 @@ export function PipEntity({
   conditionRef,
   focusRef,
   look,
+  arrivalRef,
 }: PipEntityProps) {
   const mouthRef = useRef<THREE.Mesh>(null);
   const cheeksRef = useRef<THREE.Group>(null);
@@ -279,11 +285,14 @@ export function PipEntity({
     // Past this point Pip is too weak to wander or play: it just sits (petting only gets a wiggle).
     const isTooWeak = isDead || sadness > MUTED_PLAY_SADNESS;
     const yard = yardStateRef.current;
+    // Still popping out of the egg: stay in the nest, just standing.
+    const arrival = arrivalRef?.current ?? 1;
+    const isArriving = arrival < 1;
 
     // Step autonomous AI (petting, apples, tire swing, wandering) + beach ball physics,
     // slower as hunger rises. A too-weak Pip doesn't step at all.
-    if (!isTooWeak) stepPipAndBall(pip, ballStateRef.current, delta * (1 - sadness * 0.8), yard);
-    const activity = isTooWeak ? 'idle' : pip.activity;
+    if (!isTooWeak && !isArriving) stepPipAndBall(pip, ballStateRef.current, delta * (1 - sadness * 0.8), yard);
+    const activity = isTooWeak || isArriving ? 'idle' : pip.activity;
 
     // Inform YardProps when Pip is actively watering the sprout
     isSproutWateredRef.current = activity === 'watering' && pip.activePoiId === 'sprout';
@@ -301,6 +310,10 @@ export function PipEntity({
     }
 
     if (!rootRef.current || !bodyBounceRef.current) return;
+    if (arrivalRef) {
+      rootRef.current.visible = arrival > 0.01;
+      rootRef.current.scale.setScalar(sizeScale * Math.max(arrival, 0.001));
+    }
 
     const isWalking =
       activity === 'wandering' || activity === 'goingToApple' || activity === 'goingToSwing';

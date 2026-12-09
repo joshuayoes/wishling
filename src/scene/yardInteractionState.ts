@@ -129,11 +129,22 @@ export function createInitialYardInteractionState(): YardInteractionState {
   };
 }
 
-/** Haptic moments in yard play. The scene runs inside a WebView, so these are sent to native. */
-export type YardHapticKind = 'petTick' | 'ballThrow' | 'swingPush' | 'appleDrop' | 'pipEats' | 'tap';
+/** Haptic moments in the yard (play and the hatch). The scene runs inside a WebView, so these are sent to native. */
+export type YardHapticKind =
+  | 'petTick'
+  | 'ballThrow'
+  | 'swingPush'
+  | 'appleDrop'
+  | 'pipEats'
+  | 'tap'
+  | 'hatchTick'
+  | 'hatchBurst';
+
+/** Kinds of play that earn Pip a small health treat (mirrors `PlayKind` in the domain). */
+export type YardPlayKind = 'pet' | 'fetch' | 'apple' | 'swing';
 
 /**
- * How much Pip may play, from health and life phase. Play is cosmetic: it never changes health.
+ * How much Pip may play, from health and life phase. Only 'full' play earns the small health treat.
  * - 'off': setup (egg), memorial, or dead. No interactions at all.
  * - 'muted': starving or dying (sadness above 0.6, i.e. health 39 or less). Petting gives a weak wiggle; no swing, apples or ball-chasing.
  * - 'full': everything.

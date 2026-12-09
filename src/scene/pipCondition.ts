@@ -12,10 +12,14 @@ export type PipCondition = {
   isDead: boolean;
 };
 
-export type SceneCameraMode = 'yard' | 'pip';
+/**
+ * 'yard' frames the whole diorama; 'pip' follows Pip; 'closeup' is a mid-distance shot of the
+ * egg (then Pip) from a steeper angle that clears the fence, lifted into the area above a
+ * bottom card. Setup uses 'closeup'.
+ */
+export type SceneCameraMode = 'yard' | 'pip' | 'closeup';
 
-/** 'egg' during setup (nothing hatched yet); 'pet' once Pip is out. */
-/** egg: before hatching (setup); pet: alive; memorial: a headstone where the pet was. */
+/** egg: before hatching (setup); pet: alive (the egg hatches when it changes egg → pet); memorial: a headstone. */
 export type ScenePhase = 'egg' | 'pet' | 'memorial';
 
 export const HEALTHY_CONDITION: PipCondition = { hunger: 0, isDead: false };
