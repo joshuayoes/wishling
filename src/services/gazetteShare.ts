@@ -15,6 +15,16 @@ export function canShareGazetteImage(): boolean {
   return (TurboModuleRegistry.get('RNViewShot') ?? NativeModules.RNViewShot) != null;
 }
 
+/** Share-sheet actions that are clutter for a funny obituary image. iOS decides the rest and their order. */
+const EXCLUDED_ACTIVITY_TYPES: Array<string> = [
+  'com.apple.UIKit.activity.Print',
+  'com.apple.UIKit.activity.AssignToContact',
+  'com.apple.UIKit.activity.AddToReadingList',
+  'com.apple.UIKit.activity.OpenInIBooks',
+  'com.apple.UIKit.activity.MarkupAsPDF',
+  'com.apple.UIKit.activity.SharePlay',
+];
+
 export type ShareGazetteResult = 'shared' | 'dismissed' | 'unavailable' | 'failed';
 
 /**
@@ -37,7 +47,10 @@ export async function shareGazetteImage(cardRef: RefObject<HostInstance | null>,
       useRenderInContext: true,
     });
     const url = uri.startsWith('file://') ? uri : `file://${uri}`;
-    const result = await Share.share({ url, message });
+    // Image only: a bare image is what makes iOS rank photo/social apps (Instagram, TikTok,
+    // Messages) up front. The caption lives on the card itself, so nothing is lost.
+    void message;
+    const result = await Share.share({ url }, { excludedActivityTypes: EXCLUDED_ACTIVITY_TYPES });
     return result.action === Share.sharedAction ? 'shared' : 'dismissed';
   } catch (error) {
     if (__DEV__) console.warn('[gazette share] failed', error);
