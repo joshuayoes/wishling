@@ -3,7 +3,7 @@ import { type MutableRefObject, useRef, useState } from 'react';
 import * as THREE from 'three';
 
 import { CameraRig } from './CameraRig';
-import { EggEntity } from './entities/EggEntity';
+import { EGG_POSITION, EggEntity } from './entities/EggEntity';
 import { createInitialBallState } from './entities/pipAI';
 import { PipEntity, type PipHudSnapshot } from './entities/PipEntity';
 import { TombstoneEntity } from './entities/TombstoneEntity';
@@ -11,6 +11,7 @@ import { CottageHouse } from './environment/CottageHouse';
 import { SkyAndMeadow } from './environment/SkyAndMeadow';
 import { type PipLook } from '@/domain/traits';
 
+import { BallShadow, BlobShadow, StaticYardShadows } from './environment/SoftShadows';
 import { YardProps } from './environment/YardProps';
 import { type OrbitControllerState } from './orbitState';
 import { HATCH_TIMELINE, hatchHapticsBetween, pipArrivalScale } from './hatchTimeline';
@@ -117,6 +118,12 @@ export function PipBackyardScene({
         isSproutWateredRef={isSproutWateredRef}
         yardStateRef={yardStateRef}
       />
+      <StaticYardShadows />
+      <BallShadow ballStateRef={ballStateRef} />
+      {phase !== 'pet' && (
+        // Under the egg's nest stone, and later under the grave.
+        <BlobShadow x={EGG_POSITION.x} z={EGG_POSITION.z} width={1.5} depth={1.25} opacity={0.36} />
+      )}
       <YardBridgeSync
         conditionRef={conditionRef}
         phase={phase}

@@ -1,11 +1,13 @@
 import { type ThreeEvent, useFrame } from '@react-three/fiber';
-import { type MutableRefObject, useEffect, useMemo, useRef } from 'react';
+import { type MutableRefObject, useCallback, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 
 
 import { type PipLook } from '@/domain/traits';
 
 import { createFacetedGeometry } from '../n64Utils';
+import { BlobShadowMaterial } from '../environment/SoftShadows';
+import { attachPipRim, createPipRimUniforms, PIP_RIM_STRENGTH, type PipRimUniforms } from './pipRim';
 import { HEALTHY_CONDITION, type PipCondition, SICK_TINT, WHITE } from '../pipCondition';
 import { paletteForLook, parseHex, SPOT_DIRECTIONS } from './pipLookPalette';
 import {
@@ -82,6 +84,10 @@ function describeCondition(sadness: number, isDead: boolean, fallback: string): 
 }
 
 const FORWARD = new THREE.Vector3(0, 0, 1);
+/** Leaf-ear spring: stiffness (pull back to rest), damping (how fast it settles), kick (from bounce speed). */
+const LEAF_SPRING_STIFFNESS = 110;
+const LEAF_SPRING_DAMPING = 9;
+const LEAF_SPRING_KICK = 0.9;
 
 /** Small faceted N64 heart (flat extruded classic heart silhouette). */
 function createHeartGeometry(): THREE.ExtrudeGeometry {
@@ -136,6 +142,15 @@ export function PipEntity({
   const openEyesRef = useRef<THREE.Group>(null);
   const heartsRef = useRef<THREE.Group>(null);
   const shadowRef = useRef<THREE.Mesh>(null);
+  const sparklesRef = useRef<THREE.Group>(null);
+  // Leaf-ear spring: lags behind the body's bounce, overshoots, settles (secondary motion).
+  const leafSpringRef = useRef({ angle: 0, velocity: 0, previousY: null as number | null });
+  const rimUniformsRef = useRef<PipRimUniforms | null>(null);
+  const bodyMaterialRef = useCallback((material: THREE.MeshLambertMaterial | null) => {
+    if (!material) return;
+    rimUniformsRef.current ??= createPipRimUniforms();
+    attachPipRim(material, rimUniformsRef.current);
+  }, []);
 
   const aiRef = useRef(createInitialPipState());
   /**
@@ -419,6 +434,26 @@ export function PipEntity({
       squashXZ * (1 + sadness * 0.08)
     );
 
+    // The rim glow fades with Pip's health.
+    if (rimUniformsRef.current) rimUniformsRef.current.uRimStrength.value = PIP_RIM_STRENGTH * (1 - sadness);
+
+    // Leaf spring: the body's vertical speed kicks the ears, which wobble and settle.
+    const spring = leafSpringRef.current;
+    const dt = Math.min(Math.max(delta, 1e-3), 0.05);
+    const bodyY = bounceY;
+    const verticalSpeed = spring.previousY === null ? 0 : (bodyY - spring.previousY) / dt;
+    spring.previousY = bodyY;
+    const springAcceleration = -LEAF_SPRING_STIFFNESS * spring.angle - LEAF_SPRING_DAMPING * spring.velocity - verticalSpeed * LEAF_SPRING_KICK;
+    spring.velocity += springAcceleration * dt;
+    spring.angle = THREE.MathUtils.clamp(spring.angle + spring.velocity * dt, -0.4, 0.4);
+    const leafJiggle = isDead ? 0 : spring.angle * (1 - sadness * 0.6);
+
+    // Open-eye sparkles glint now and then.
+    if (sparklesRef.current) {
+      const glint = Math.pow(Math.max(0, Math.sin(t * 1.7)), 12);
+      sparklesRef.current.scale.setScalar(1 + glint * 0.6);
+    }
+
     // Secondary springy motion on Pip's iconic twin green leaf ears; hunger makes them flop down
     if (leftEarRef.current && rightEarRef.current) {
       const earBob = isSwinging
@@ -431,8 +466,8 @@ export function PipEntity({
               ? Math.sin(t * 15) * 0.24
               : Math.sin(t * 3.2) * 0.06;
       const droop = sadness * 1.3;
-      leftEarRef.current.rotation.z = 0.56 + earBob * (1 - sadness * 0.7) + droop;
-      rightEarRef.current.rotation.z = -0.56 - earBob * (1 - sadness * 0.7) - droop;
+      leftEarRef.current.rotation.z = 0.56 + earBob * (1 - sadness * 0.7) + droop + leafJiggle;
+      rightEarRef.current.rotation.z = -0.56 - earBob * (1 - sadness * 0.7) - droop - leafJiggle;
     }
 
     // Mouth flattens, cheeks fade
@@ -553,10 +588,11 @@ export function PipEntity({
       onPointerMove={handlePipPointerMove}
       onPointerUp={handlePipPointerUp}
       onPointerCancel={handlePipPointerCancel}>
-      {/* Classic N64 circular ground drop shadow */}
-      <mesh ref={shadowRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 0]}>
-        <circleGeometry args={[0.42, 10]} />
-        <meshBasicMaterial color="#2a4018" transparent opacity={0.34} depthWrite={false} />
+      {/* Ground contact shadow */}
+      <mesh ref={shadowRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 0]} renderOrder={1}>
+        {/* Soft contact shadow: a feathered blob instead of a hard disc */}
+        <planeGeometry args={[1.05, 1.05]} />
+        <BlobShadowMaterial opacity={0.5} />
       </mesh>
 
       {/* Stubby waddling feet */}
@@ -582,7 +618,7 @@ export function PipEntity({
       <group ref={bodyBounceRef} position={[0, 0.48, 0]}>
         {/* Chunky faceted peach body */}
         <mesh geometry={geoms.body} scale={[1.05, 0.96, 0.98]} castShadow receiveShadow>
-          <meshLambertMaterial vertexColors flatShading />
+          <meshLambertMaterial ref={bodyMaterialRef} vertexColors flatShading />
           {/* Per-wish freckles, sitting just proud of the body surface, kept off the face */}
           {SPOT_DIRECTIONS.slice(0, spotCount).map(([x, y, z]) => {
             const direction = new THREE.Vector3(x, y, z).normalize();
@@ -660,15 +696,21 @@ export function PipEntity({
             <dodecahedronGeometry args={[0.052, 0]} />
             <meshBasicMaterial color="#352017" />
           </mesh>
-          {/* Tiny eye sparkles */}
-          <mesh position={[-0.135, 0.035, 0.028]}>
-            <boxGeometry args={[0.022, 0.022, 0.02]} />
-            <meshBasicMaterial color="#ffffff" />
-          </mesh>
-          <mesh position={[0.165, 0.035, 0.028]}>
-            <boxGeometry args={[0.022, 0.022, 0.02]} />
-            <meshBasicMaterial color="#ffffff" />
-          </mesh>
+          {/* Eye sparkles: a round catchlight up-right and a tiny one low-left, glinting now and then */}
+          <group ref={sparklesRef}>
+            {[-0.15, 0.15].map((eyeX) => (
+              <group key={eyeX}>
+                <mesh position={[eyeX + 0.016, 0.026, 0.03]}>
+                  <icosahedronGeometry args={[0.017, 0]} />
+                  <meshBasicMaterial color="#ffffff" toneMapped={false} />
+                </mesh>
+                <mesh position={[eyeX - 0.014, -0.016, 0.03]}>
+                  <icosahedronGeometry args={[0.008, 0]} />
+                  <meshBasicMaterial color="#ffffff" toneMapped={false} />
+                </mesh>
+              </group>
+            ))}
+          </group>
         </group>
 
         {/* ✕ ✕ eyes (dead) */}
