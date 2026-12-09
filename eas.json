@@ -17,6 +17,9 @@
     },
     "preview-simulator": {
       "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_DEMO_CONTROLS": "1"
+      },
       "ios": {
         "simulator": true
       }
