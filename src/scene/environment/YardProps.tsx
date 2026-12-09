@@ -16,7 +16,7 @@ import {
   projectRayToPlane,
   releasePointer,
 } from '../pointerUtils';
-import { canInteract, canPlayHard, yardHaptic } from '../yardBridge';
+import { canInteract, canPlayHard, yardHaptic, yardPlay } from '../yardBridge';
 import {
   APPLE_RADIUS,
   APPLE_TAPS_TO_DROP,
@@ -780,6 +780,7 @@ function AppleTreeAndSwing({
       if (canPlayHard()) {
         swing.requestRide = true;
         yardHaptic('swingPush');
+        yardPlay('swing');
       }
     } else if (drag && swing.phase !== 'swinging') {
       swing.angularVelZ = clamp(drag.vel, -4.2, 4.2);
@@ -1054,7 +1055,10 @@ function SproutAndBall({
     const b = ballStateRef.current;
     b.vx = clamp(drag.vx, -5.5, 5.5);
     b.vz = clamp(drag.vz, -5.5, 5.5);
-    if (Math.hypot(b.vx, b.vz) > 1.2) yardHaptic('ballThrow');
+    if (Math.hypot(b.vx, b.vz) > 1.2) {
+      yardHaptic('ballThrow');
+      yardPlay('fetch');
+    }
     ballDragRef.current = null;
     yardStateRef.current.activeDrag = { kind: 'none' };
     releasePointer(event);

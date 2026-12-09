@@ -25,7 +25,7 @@ import {
 } from '@/scene/orbitState';
 import { PipBackyardScene } from '@/scene/PipBackyardScene';
 import { isToyDragActive } from '@/scene/yardBridge';
-import type { YardHapticKind } from '@/scene/yardInteractionState';
+import type { YardHapticKind, YardPlayKind } from '@/scene/yardInteractionState';
 
 import { PipHud } from './PipHud';
 
@@ -43,6 +43,10 @@ type PipSceneViewProps = {
   conditionRef?: MutableRefObject<PipCondition>;
   /** Yard-play haptics, forwarded to native (expo-haptics does nothing inside the WebView). */
   onHaptic?: (kind: YardHapticKind) => void;
+  /** Yard play that earns a health treat, forwarded to native. */
+  onPlay?: (kind: YardPlayKind) => void;
+  /** Open framed as this camera mode, then ease into `cameraMode`. */
+  introCameraFrom?: SceneCameraMode;
   cameraMode?: SceneCameraMode;
   onFps?: (framesPerSecond: number) => void;
   phase?: ScenePhase;
@@ -61,6 +65,8 @@ export function PipSceneView({
   phase,
   showHud = true,
   onHaptic,
+  onPlay,
+  introCameraFrom,
   look,
 }: PipSceneViewProps = {}) {
   // Idiomatic React 19 SSR-safe client hydration check (avoids WebGL mounting during Expo web SSR)
@@ -245,6 +251,8 @@ export function PipSceneView({
         look={look}
         phase={phase}
         onHaptic={onHaptic}
+        onPlay={onPlay}
+        introCameraFrom={introCameraFrom}
       />
     </Canvas>
   ) : (

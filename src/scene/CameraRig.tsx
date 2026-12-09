@@ -29,9 +29,9 @@ const INTRO_SECONDS = 1.0;
  * front fence and gate (fence at z = 4, about 1.1 tall; the nest is at z ≈ 2.2), and lifted so
  * the subject sits in the part of the stage a bottom card doesn't cover.
  */
-const CLOSEUP_POLAR_TILT = 0.24;
+const CLOSEUP_POLAR_TILT = 0.14;
 /** Fraction of the stage height to raise the subject by (setup's card covers the lower ~30% of the stage). */
-const CLOSEUP_LIFT = 0.14;
+const CLOSEUP_LIFT = 0.1;
 /** Aim a little below Pip's middle, so the nest and shell halves stay in the shot. */
 const CLOSEUP_AIM_DROP = 0.12;
 
@@ -42,7 +42,7 @@ function shotFor(mode: SceneCameraMode, aspect: number, focus: THREE.Vector3 | u
   // strawberry bed, picket fence, gate, and sidewalk on iPhone 17 portrait AND widescreen desktop.
   const yardRadius = aspect < 0.6 ? 16.8 : aspect < 0.85 ? 14.5 : aspect < 1.2 ? 12.4 : 11.4;
   if (mode === 'closeup' && focus) {
-    out.radius = aspect < 0.6 ? 3.7 : aspect < 0.85 ? 3.3 : 3.0;
+    out.radius = aspect < 0.6 ? 6.0 : aspect < 0.85 ? 5.4 : 4.8;
     out.look.set(focus.x, focus.y - CLOSEUP_AIM_DROP, focus.z);
     out.polarTilt = CLOSEUP_POLAR_TILT;
     out.lift = CLOSEUP_LIFT;

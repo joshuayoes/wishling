@@ -26,6 +26,8 @@ export const EGG_POSITION = new THREE.Vector3(-0.14, 0, 2.18);
 /** Shell centre inside the egg's group (stone top + half the shell). */
 const SHELL_CENTER_Y = 0.58;
 const SHELL_SCALE: [number, number, number] = [0.9, 1.18, 0.9];
+/** The burst halves are drawn a touch smaller than the whole egg so they read as fragments beside Pip. */
+const HALF_SCALE: [number, number, number] = [0.75, 0.95, 0.75];
 const GRAVITY = 9.5;
 /** Centre height of the tossed top half once it lands dome-up on the grass, like a little cap. */
 const REST_Y = 0.03;
@@ -88,7 +90,6 @@ export function EggEntity({ focusRef, hatchClockRef, reducedMotion = false }: Eg
   const confettiRef = useRef<THREE.Group>(null);
   const flashRef = useRef<THREE.Mesh>(null);
   const flashLightRef = useRef<THREE.PointLight>(null);
-  const shellMaterialsRef = useRef<Array<THREE.MeshLambertMaterial>>([]);
 
   const geoms = useMemo(() => {
     const shell = new THREE.IcosahedronGeometry(0.42, 1);
@@ -113,12 +114,8 @@ export function EggEntity({ focusRef, hatchClockRef, reducedMotion = false }: Eg
     ],
     []
   );
-  const crackSegments = useMemo(makeCrackSegments, []);
-  const confetti = useMemo(makeConfetti, []);
-
-  const registerShellMaterial = (material: THREE.MeshLambertMaterial | null) => {
-    if (material && !shellMaterialsRef.current.includes(material)) shellMaterialsRef.current.push(material);
-  };
+  const crackSegments = useMemo(() => makeCrackSegments(), []);
+  const confetti = useMemo(() => makeConfetti(), []);
 
   useFrame(({ clock }) => {
     const elapsed = clock.getElapsedTime();
@@ -138,10 +135,12 @@ export function EggEntity({ focusRef, hatchClockRef, reducedMotion = false }: Eg
       // Just fade the egg out; Pip is already standing in the nest.
       const opacity = reducedMotionEggOpacity(hatchT);
       eggRef.current.rotation.set(0, 0, 0);
-      for (const material of shellMaterialsRef.current) {
-        material.transparent = true;
-        material.opacity = opacity;
-      }
+      wholeShellRef.current?.traverse((node) => {
+        if (node instanceof THREE.Mesh && node.material instanceof THREE.MeshLambertMaterial) {
+          node.material.transparent = true;
+          node.material.opacity = opacity;
+        }
+      });
       if (wholeShellRef.current) wholeShellRef.current.visible = opacity > 0.01;
       return;
     }
@@ -176,13 +175,13 @@ export function EggEntity({ focusRef, hatchClockRef, reducedMotion = false }: Eg
       const flightY = SHELL_CENTER_Y + 2.4 * sinceBurst - 0.5 * GRAVITY * sinceBurst * sinceBurst;
       const landed = flightY <= REST_Y && sinceBurst > 0.2;
       const travel = Math.min(sinceBurst, landed ? landingTime() : sinceBurst);
-      topHalfRef.current.position.set(-0.75 * travel, Math.max(REST_Y, flightY), -0.25 * travel);
+      topHalfRef.current.position.set(-1.7 * travel, Math.max(REST_Y, flightY), -0.45 * travel);
       topHalfRef.current.rotation.set(0, 0.6, landed ? TOP_LANDED_ROLL : Math.min(TOP_LANDED_ROLL, sinceBurst * 9));
     }
     // Bottom half: rocks back and tips onto its side, like a cup knocked over.
     if (bottomHalfRef.current) {
       const tip = easeOutCubic(Math.min(1, sinceBurst / 0.45));
-      bottomHalfRef.current.position.set(0.55 * tip, SHELL_CENTER_Y - 0.2 * tip, 0.1 * tip);
+      bottomHalfRef.current.position.set(0.95 * tip, SHELL_CENTER_Y - 0.26 * tip, 0.2 * tip);
       bottomHalfRef.current.rotation.set(0, -0.4, -1.15 * tip);
     }
 
@@ -221,11 +220,11 @@ export function EggEntity({ focusRef, hatchClockRef, reducedMotion = false }: Eg
       <group ref={eggRef} position={[0, 0.1, 0]}>
         <group ref={wholeShellRef} position={[0, 0.48, 0]} scale={SHELL_SCALE}>
           <mesh geometry={geoms.shell} castShadow>
-            <meshLambertMaterial ref={registerShellMaterial} color="#f4e6cc" flatShading />
+            <meshLambertMaterial color="#f4e6cc" flatShading />
           </mesh>
           {speckPositions.map((position, index) => (
             <mesh key={index} geometry={geoms.speck} position={position}>
-              <meshLambertMaterial ref={registerShellMaterial} color="#c9956a" flatShading />
+              <meshLambertMaterial color="#c9956a" flatShading />
             </mesh>
           ))}
           <group ref={cracksRef}>
@@ -244,12 +243,12 @@ export function EggEntity({ focusRef, hatchClockRef, reducedMotion = false }: Eg
       </group>
 
       {/* After the burst: two shell halves (in the egg group's space, before its offset). */}
-      <group ref={topHalfRef} visible={false} scale={SHELL_SCALE}>
+      <group ref={topHalfRef} visible={false} scale={HALF_SCALE}>
         <mesh geometry={geoms.topHalf} castShadow>
           <meshLambertMaterial color="#f4e6cc" flatShading side={THREE.DoubleSide} />
         </mesh>
       </group>
-      <group ref={bottomHalfRef} visible={false} scale={SHELL_SCALE}>
+      <group ref={bottomHalfRef} visible={false} scale={HALF_SCALE}>
         <mesh geometry={geoms.bottomHalf} castShadow>
           <meshLambertMaterial color="#f4e6cc" flatShading side={THREE.DoubleSide} />
         </mesh>

@@ -1,4 +1,4 @@
-import { yardHaptic } from '../yardBridge';
+import { yardHaptic, yardPlay } from '../yardBridge';
 import type { YardInteractionState } from '../yardInteractionState';
 
 export type PipActivity =
@@ -486,6 +486,7 @@ export function stepPipAndBall(
           pip.stateTimer = 2.1;
           pip.statusLabel = 'Munching apple!';
           yardHaptic('pipEats');
+          yardPlay('apple');
           pip.facing = Math.atan2(apple.x - pip.x, apple.z - pip.z);
         }
       }

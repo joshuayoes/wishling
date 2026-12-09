@@ -14,7 +14,7 @@ import {
   projectRayToPlane,
   releasePointer,
 } from '../pointerUtils';
-import { canInteract, canPlayHard, yardHaptic } from '../yardBridge';
+import { canInteract, canPlayHard, yardHaptic, yardPlay } from '../yardBridge';
 import { MUTED_PLAY_SADNESS, type YardInteractionState } from '../yardInteractionState';
 
 import {
@@ -232,6 +232,8 @@ export function PipEntity({
     if (stroke.moved > 0.08 && distToPip < 1.2) {
       yard.petting.isPetting = true;
       yard.petting.strokeEnergy = Math.min(1, yard.petting.strokeEnergy + 0.3);
+      // A proper stroke (not a brush) counts as play.
+      if (yard.petting.strokeEnergy >= 0.9) yardPlay('pet');
       const now = Date.now();
       if (now - yard.petting.lastHapticTime > 220) {
         yard.petting.lastHapticTime = now;

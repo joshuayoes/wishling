@@ -8,7 +8,7 @@ import { PipSceneView } from '@/components/PipSceneView';
 import type { PipLook } from '@/domain/traits';
 import type { PipCondition, SceneCameraMode, ScenePhase } from '@/scene/pipCondition';
 import { setTiltTarget } from '@/scene/tiltBridge';
-import type { YardHapticKind } from '@/scene/yardInteractionState';
+import type { YardHapticKind, YardPlayKind } from '@/scene/yardInteractionState';
 
 /**
  * Imperative calls from native. `setTilt` runs about 20 times a second while the phone moves,
@@ -35,6 +35,10 @@ type PipStageDomProps = {
   onFps?: (framesPerSecond: number) => Promise<void>;
   /** Native action: yard-play haptics (expo-haptics is a no-op inside the WebView). */
   onHaptic?: (kind: YardHapticKind) => Promise<void>;
+  /** Native action: yard play that earns Pip a small health treat. */
+  onPlay?: (kind: YardPlayKind) => Promise<void>;
+  /** Open framed as this camera mode, then ease into `cameraMode` (after the hatch). */
+  introCameraFrom?: SceneCameraMode;
   dom?: import('expo/dom').DOMProps;
   ref?: Ref<PipStageDomHandle>;
 };
@@ -56,6 +60,8 @@ export default function PipStageDom({
   look,
   onFps,
   onHaptic,
+  onPlay,
+  introCameraFrom,
   ref,
 }: PipStageDomProps) {
   useDOMImperativeHandle(
@@ -83,6 +89,8 @@ export default function PipStageDom({
           phase={phase}
           showHud={showHud}
           onHaptic={onHaptic ? (kind) => void onHaptic(kind) : undefined}
+          onPlay={onPlay ? (kind) => void onPlay(kind) : undefined}
+          introCameraFrom={introCameraFrom}
           look={look}
         />
       </div>

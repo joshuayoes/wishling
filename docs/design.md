@@ -47,6 +47,7 @@ type Wishling = {
   createdAt: number;
   checkIns: Array<CheckIn>;
   dailySteps: Array<DailyStepRecord>;           // one per day, larger count wins
+  playDays?: Array<{ dayStartMs: number; kinds: Array<'pet' | 'fetch' | 'apple' | 'swing'> }>; // yard play per (simulated) day
   diedAt: number | null;                        // stamped once, never cleared
   eulogy: string | null;                        // pre-warmed text
   eulogySource: 'onDevice' | 'template' | null;
@@ -70,7 +71,8 @@ function hungerToSceneCondition(vitals: WishlingVitals): { hunger: number; isDea
 ```
 
 - **Death is permanent.** `hasNewlyDied()` triggers the death watcher; `markDead()` stamps `diedAt` = **the end of the day that took health to 0** (or the moment of a fatal slip today), not "now", so dates stay honest after a big time-skip. Once dead, all stats freeze.
-- **Stores** (`src/state/`): `useClockStore` (`skipOffsetMs`, `simulatedNow()`, `skipDays`, `reset`) and `useWishlingStore` (`wishling | null`, `stepMode`, `adopt`, `checkIn`, `reportSlip`, `recordDailySteps` (alias `applySteps`), `syncSteps`, `markDead`, `setEulogy`, `seedDemo`, `reset`). Both persist via Zustand `persist` → `expo-sqlite/kv-store`; the pet store is at version 2 (v1 pets get `dailySteps: []`).
+- **Stores** (`src/state/`): `useClockStore` (`skipOffsetMs`, `simulatedNow()`, `skipDays`, `reset`) and `useWishlingStore` (`wishling | null`, `stepMode`, `adopt`, `checkIn`, `reportSlip`, `recordDailySteps` (alias `applySteps`), `syncSteps`, `recordPlay`, `markDead`, `setEulogy`, `seedDemo`, `reset`).
+- **Play treat** (`src/domain/play.ts`): yard play (petting, fetch, an apple, the swing) lifts health **+2 per different kind today, at most +6**, shown as a "+2 ❤️" float. It's a lift for the rest of today only and is never banked into the ledger, so it can't change when Pip dies (banking would let a presenter who plays after the demo walk push death to skip 6). A slip spoils it, and a Pip below 40 health won't play at all, so play can't rescue a starving pet. Both persist via Zustand `persist` → `expo-sqlite/kv-store`; the pet store is at version 2 (v1 pets get `dailySteps: []`).
 - **Demo seed:** `createDemoWishling()` gives Pip a 5-day streak at health 100.
 
 ### 1.3 Simulated time, the health ledger & steps
@@ -83,7 +85,7 @@ function hungerToSceneCondition(vitals: WishlingVitals): { hunger: number; isDea
 | stop ("stop doomscrolling") | no `'slip'` that day | a `'slip'` check-in | — |
 
 - **Today** counts only once it's decided: a start wish the moment it's fulfilled (instant reward), a stop wish the moment you slip. Otherwise it's `pending`.
-- **Health** starts at **60**. Fulfilled **+15** (cap 100), violated **−20**, missing **±0**. Dead at **≤ 0**.
+- **Health** starts at **60**. Fulfilled **+15** (cap 100), violated **−20**, missing **±0**. Dead at **≤ 0**. On top, today's play treat (up to +6, gone at midnight; see §1.2).
 - **Steps** (`src/domain/steps.ts`): `DAILY_STEP_GOAL = 10_000`. `applyDailySteps()` records the day's total (keeping the larger count, so a backfill never erases the pantomimed walk) and adds a `'steps'` check-in at **noon** when the goal is met; 9,999 doesn't count. After a time-skip, `syncStepsBetween()` backfills every finished day.
 - **Step sources** implement `DailyStepSource.getStepsForDay(dayStart, dayEnd)`: expo-sensors `Pedometer` on a device, `createSimulatedStepSource(script)` on the Simulator and in the demo. The demo script scripts no goal days: the goal is reached by the **pantomimed walk**, and every other day is a deterministic short day of 2,000–3,999 steps.
 
@@ -95,7 +97,7 @@ function hungerToSceneCondition(vitals: WishlingVitals): { hunger: number; isDea
 | 1–19 | dying | sits, heavy grey, ears down, heartbeat haptic |
 | ≤ 0 | dead | rolls over, ✕ eyes → funeral |
 
-**Demo arc** (tested in `stepSync.test.ts`): hatch + pantomimed walk → 75 thriving. Each "Skip a day" closes the previous day: skip 1 → 75 (hatch day fulfilled), skip 2 → 55 hungry, skip 3 → 35 starving, skip 4 → 15 dying, skip 5 → dead. Missing days (manual mode, no check-in) never hurt Pip.
+**Demo arc** (tested in `stepSync.test.ts`): hatch + pantomimed walk → 75 thriving. Each "Skip a day" closes the previous day: skip 1 → 75 (hatch day fulfilled), skip 2 → 55 hungry, skip 3 → 35 starving, skip 4 → 15 dying, skip 5 → dead. Playing in the yard only lifts the current day (e.g. 75 → 81 right after the walk), so the arc and the death on skip 5 are unchanged (tested in `play.test.ts`). Missing days (manual mode, no check-in) never hurt Pip.
 
 Stage from age: egg → baby at 1 day, adult at 14, elder at 60.
 
