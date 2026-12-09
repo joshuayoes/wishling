@@ -27,7 +27,7 @@ export default function WishScreen() {
       title="Plant a wish"
       subtitle="What would you like to change?"
       footer={
-        <Button label="Continue" disabled={!canContinue} onPress={() => router.push('/setup/connect')} testID="wish-next" />
+        <Button label="Continue" sprig disabled={!canContinue} onPress={() => router.push('/setup/connect')} testID="wish-next" />
       }>
       <View style={styles.choices} accessibilityRole="radiogroup">
         {INTENTS.map((option) => {
@@ -80,19 +80,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    minHeight: 54,
+    minHeight: 56,
     paddingHorizontal: 14,
-    borderRadius: radii.pill,
+    borderRadius: radii.choice,
     borderWidth: 2,
     borderColor: colors.line,
-    borderBottomWidth: 4,
-    borderBottomColor: colors.secondaryDeep,
     backgroundColor: colors.surface,
   },
   choiceSelected: {
     backgroundColor: colors.primary,
     borderColor: colors.primary,
-    borderBottomColor: colors.primaryDeep,
   },
   radio: {
     width: 26,

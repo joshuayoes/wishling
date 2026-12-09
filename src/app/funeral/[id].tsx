@@ -4,6 +4,7 @@ import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, V
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '@/components/ui';
+import { colors } from '@/theme';
 import { templateObituary, type ObituaryFacts } from '@/domain/obituary';
 import type { Wishling } from '@/domain/wishling';
 import { useSimulatedNow } from '@/hooks/use-simulated-now';
@@ -13,7 +14,8 @@ import { useClockStore } from '@/state/clock';
 import { useWishlingStore } from '@/state/wishling';
 
 const SERIF = Platform.select({ ios: 'Georgia', default: 'serif' });
-const newsprint = { paper: '#F3EDE0', ink: '#1F1B16', faded: '#6B6257', rule: '#2B2620', photo: '#E2D8C5' };
+/** Warm newsprint in the app's browns (mockup A): cream paper, dark-brown ink, brown rules. */
+const newsprint = { paper: '#F7F0E1', ink: '#3A2418', faded: '#6B5646', rule: '#4A2C1A', box: '#D9CBB2' };
 
 /**
  * The whole page uses one serif and three text styles: bold headings (masthead and headline),
@@ -75,19 +77,36 @@ function formatEditionDate(ms: number): string {
   return new Date(ms).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
 }
 
-function plural(count: number, singular: string): string {
-  return `${count} ${count === 1 ? singular : `${singular}s`}`;
+/** The section flag: a green ribbon with a notched tail, like the mockup's "Obituaries". */
+function SectionRibbon({ label }: { label: string }) {
+  return (
+    <View style={styles.ribbonRow} accessibilityRole="header">
+      <View style={styles.ribbon}>
+        <Text style={styles.ribbonLabel}>{label}</Text>
+      </View>
+      <View style={styles.ribbonNotch} />
+    </View>
+  );
 }
 
 function formatStoneDate(timestamp: number): string {
   return new Date(timestamp).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-/** A newspaper "photo" of the grave: drawn in Views, sepia, static so it's instant (no 3D cold start). */
+/** A newspaper "photo" of the grave: drawn in Views, static so it's instant (no 3D cold start). */
 function Gravestone({ name, bornAt, diedAt }: { name: string; bornAt: number; diedAt: number }) {
   return (
     <View style={styles.photoFrame}>
       <View style={styles.photo} accessibilityLabel={`Gravestone of ${name}`}>
+        <View style={styles.sky} />
+        <View style={[styles.hill, styles.hillBack]} />
+        <View style={[styles.hill, styles.hillFront]} />
+        <View style={styles.lawn} />
+        {[18, 72, 236, 286].map((left, index) => (
+          <View key={left} style={[styles.flower, { left: `${left / 3.2}%`, bottom: 10 + (index % 2) * 10 }]}>
+            <View style={styles.flowerHeart} />
+          </View>
+        ))}
         <View style={styles.stone}>
           <Text style={styles.stoneRip}>RIP</Text>
           <Text style={styles.stoneName} numberOfLines={1} adjustsFontSizeToFit>
@@ -102,11 +121,6 @@ function Gravestone({ name, bornAt, diedAt }: { name: string; bornAt: number; di
           <View style={[styles.sproutLeaf, styles.sproutLeafLeft]} />
           <View style={[styles.sproutLeaf, styles.sproutLeafRight]} />
           <View style={styles.sproutStem} />
-        </View>
-        <View style={styles.grass}>
-          {[-14, 10, -6, 16, -10, 8, -16, 12, -4, 14, -12, 6].map((tilt, index) => (
-            <View key={index} style={[styles.blade, { transform: [{ rotate: `${tilt}deg` }] }]} />
-          ))}
         </View>
       </View>
       <Text style={styles.caption}>Here lies {name}. The grass misses them already.</Text>
@@ -148,26 +162,21 @@ export default function FuneralScreen() {
   return (
     <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
       <ScrollView contentContainerStyle={styles.page}>
-        <View style={styles.doubleRule} />
-        <Text style={styles.masthead} accessibilityRole="header">
+        <Text style={styles.masthead} accessibilityRole="header" adjustsFontSizeToFit numberOfLines={1}>
           The Backyard Gazette
         </Text>
-        <View style={styles.doubleRule} />
-        <Text style={styles.dateline}>
-          {formatEditionDate(facts.diedAt)} · Vol. 1, No. {facts.daysLived} · Price: one kept promise
-        </Text>
+        <View style={styles.dateRow}>
+          <View style={styles.dateRule} />
+          <Text style={styles.dateline}>{formatEditionDate(facts.diedAt)}</Text>
+          <View style={styles.dateRule} />
+        </View>
 
-        <Text style={styles.section}>Obituaries</Text>
+        <SectionRibbon label="Obituaries" />
         <Text style={styles.headline}>{templateObituary(facts).headline}</Text>
 
         <Gravestone name={facts.name} bornAt={facts.bornAt} diedAt={facts.diedAt} />
 
-        <View style={styles.stats}>
-          <Stat value={plural(facts.daysLived, 'day')} label="lived" />
-          <Stat value={plural(facts.daysKept, 'day')} label="wish kept" />
-          <Stat value={plural(facts.bestStreakDays, 'day')} label="best streak" />
-        </View>
-        <Text style={styles.wishLine}>Hatched from the wish “I wish I would {facts.wishText}.”</Text>
+        <Text style={styles.body}>Hatched from the wish “I wish I would {facts.wishText}.”</Text>
 
         <Pressable onPress={finish} accessibilityHint="Shows the whole obituary">
           {obituary === null ? (
@@ -176,7 +185,7 @@ export default function FuneralScreen() {
               <Text style={styles.pressingLabel}>Stop the presses…</Text>
             </View>
           ) : (
-            <Text style={styles.body} testID="funeral-obituary">
+            <Text style={styles.obituary} testID="funeral-obituary">
               {shown}
               {typing ? '▍' : ''}
             </Text>
@@ -184,99 +193,119 @@ export default function FuneralScreen() {
         </Pressable>
 
         {obituary?.source === 'ai' && !typing && <Text style={styles.badge}>✨ written on-device</Text>}
+
+        <View style={styles.stats}>
+          <Stat value={facts.daysLived} label="Days lived" />
+          <Stat value={facts.daysKept} label="Wish kept" />
+          <Stat value={facts.bestStreakDays} label="Best streak" />
+        </View>
+
         {!typing && obituary !== null && <Text style={styles.service}>{service}</Text>}
+        <Text style={styles.service}>
+          Vol. 1, No. {facts.daysLived} · Price: one kept promise
+        </Text>
 
         <View style={styles.actions}>
           <Button label="Rest in peace" onPress={restInPeace} testID="funeral-rip" />
-          <Button label="Make a new wish" variant="secondary" onPress={makeNewWish} testID="funeral-new-wish" />
+          <Button label="Make a new wish" variant="ghost" onPress={makeNewWish} testID="funeral-new-wish" />
         </View>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-function Stat({ value, label }: { value: string; label: string }) {
+function Stat({ value, label }: { value: number; label: string }) {
   return (
-    <View style={styles.stat}>
-      <Text style={styles.statValue}>{value}</Text>
+    <View style={styles.stat} accessible accessibilityLabel={`${label}: ${value}`}>
       <Text style={styles.statLabel}>{label}</Text>
+      <Text style={styles.statValue}>{value}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: newsprint.paper },
-  page: { paddingHorizontal: 22, paddingTop: 8, paddingBottom: 32, gap: 12 },
-  doubleRule: { borderTopWidth: 3, borderBottomWidth: 1, borderColor: newsprint.rule, height: 6 },
-  masthead: { ...gazetteType.heading, fontSize: 30 },
-  dateline: { ...gazetteType.meta, textAlign: 'center' },
-  section: {
-    ...gazetteType.meta,
-    textAlign: 'center',
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: newsprint.rule,
-    paddingBottom: 6,
-    marginTop: 6,
+  page: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 32, gap: 12 },
+  masthead: { ...gazetteType.heading, fontSize: 38, lineHeight: 44 },
+  dateRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: -4 },
+  dateRule: { flex: 1, height: 6, borderTopWidth: 1.5, borderBottomWidth: 1.5, borderColor: newsprint.rule },
+  dateline: { ...gazetteType.meta, color: newsprint.ink, textAlign: 'center' },
+  ribbonRow: { flexDirection: 'row', alignSelf: 'flex-start', marginTop: 6 },
+  ribbon: { backgroundColor: colors.primary, paddingLeft: 14, paddingRight: 8, paddingVertical: 4, justifyContent: 'center' },
+  ribbonLabel: { ...gazetteType.body, color: '#FFFFFF' },
+  // A cream triangle bitten out of the ribbon's tail: zero-size box, two transparent borders.
+  ribbonNotch: {
+    width: 0,
+    height: 0,
+    borderTopWidth: 16.5,
+    borderBottomWidth: 16.5,
+    borderRightWidth: 12,
+    borderTopColor: colors.primary,
+    borderBottomColor: colors.primary,
+    borderRightColor: 'transparent',
   },
-  headline: { ...gazetteType.heading, fontSize: 24, lineHeight: 30 },
-  photoFrame: { alignItems: 'center', gap: 6 },
+  headline: { ...gazetteType.heading, fontSize: 28, lineHeight: 34, textAlign: 'left', marginTop: -2 },
+  photoFrame: { gap: 6 },
   photo: {
-    width: 220,
-    height: 170,
-    backgroundColor: newsprint.photo,
+    width: '100%',
+    aspectRatio: 1.6,
+    borderRadius: 4,
     borderWidth: 1,
-    borderColor: newsprint.rule,
+    borderColor: newsprint.box,
     alignItems: 'center',
     justifyContent: 'flex-end',
     overflow: 'hidden',
+    backgroundColor: '#BFE0F5',
   },
+  sky: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#BFE0F5' },
+  // Hills are circles stretched wide, so their tops read as gentle curves.
+  hill: { position: 'absolute', width: 260, height: 260, borderRadius: 130 },
+  hillBack: { left: -70, bottom: -110, transform: [{ scaleX: 1.9 }], backgroundColor: '#A3CC7E' },
+  hillFront: { right: -90, bottom: -140, transform: [{ scaleX: 2.1 }], backgroundColor: '#8EBF66' },
+  lawn: { position: 'absolute', left: 0, right: 0, bottom: 0, height: '34%', backgroundColor: '#78AE52' },
+  flower: { position: 'absolute', width: 14, height: 14, borderRadius: 7, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
+  flowerHeart: { width: 5, height: 5, borderRadius: 3, backgroundColor: '#F2C14E' },
   stone: {
-    width: 112,
-    height: 128,
-    marginBottom: -4,
-    borderTopLeftRadius: 56,
-    borderTopRightRadius: 56,
-    backgroundColor: '#9C978D',
+    width: 118,
+    height: 136,
+    marginBottom: 14,
+    borderTopLeftRadius: 59,
+    borderTopRightRadius: 59,
+    borderBottomLeftRadius: 6,
+    borderBottomRightRadius: 6,
+    backgroundColor: '#B9B3A9',
     borderWidth: 2,
-    borderColor: '#6F6A61',
+    borderColor: '#8B857B',
     alignItems: 'center',
-    paddingTop: 22,
+    paddingTop: 24,
     paddingHorizontal: 8,
     gap: 3,
   },
   stoneRip: { fontFamily: SERIF, fontSize: 20, fontWeight: '700', color: '#3F3A33' },
   stoneName: { fontFamily: SERIF, fontSize: 15, fontWeight: '700', color: '#2E2A25', maxWidth: 96 },
   stoneDates: { fontFamily: SERIF, fontSize: 9, lineHeight: 12, color: '#3F3A33', textAlign: 'center' },
-  sprout: { position: 'absolute', bottom: 16, left: 152, width: 24, height: 30, alignItems: 'center' },
-  sproutStem: { position: 'absolute', bottom: 0, width: 3, height: 16, borderRadius: 2, backgroundColor: '#5E6E48' },
-  sproutLeaf: { position: 'absolute', top: 0, width: 11, height: 18, borderRadius: 8, backgroundColor: '#7E8B67' },
+  sprout: { position: 'absolute', bottom: 14, left: '62%', width: 24, height: 30, alignItems: 'center' },
+  sproutStem: { position: 'absolute', bottom: 0, width: 3, height: 16, borderRadius: 2, backgroundColor: '#3F7A2E' },
+  sproutLeaf: { position: 'absolute', top: 0, width: 11, height: 18, borderRadius: 8, backgroundColor: '#5E9B4A' },
   sproutLeafLeft: { left: 2, transform: [{ rotate: '-35deg' }] },
   sproutLeafRight: { right: 2, transform: [{ rotate: '35deg' }] },
-  grass: {
-    width: '100%',
-    height: 18,
-    backgroundColor: '#8C946F',
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    alignItems: 'flex-start',
-  },
-  blade: { width: 4, height: 12, marginTop: -8, borderRadius: 2, backgroundColor: '#76805A' },
-  caption: { ...gazetteType.meta, fontStyle: 'italic' },
-  stats: {
-    flexDirection: 'row',
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: newsprint.rule,
+  caption: { ...gazetteType.meta, color: newsprint.ink, fontStyle: 'italic', textAlign: 'center' },
+  stats: { flexDirection: 'row', gap: 10, marginTop: 4 },
+  stat: {
+    flex: 1,
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: newsprint.box,
+    borderRadius: 14,
     paddingVertical: 8,
   },
-  stat: { flex: 1, alignItems: 'center' },
-  statValue: gazetteType.body,
-  statLabel: gazetteType.meta,
-  wishLine: { ...gazetteType.body, textAlign: 'center' },
-  body: { ...gazetteType.body, minHeight: 130 },
+  statValue: { ...gazetteType.heading, fontSize: 28, lineHeight: 34 },
+  statLabel: { ...gazetteType.meta, color: newsprint.ink },
+  body: gazetteType.body,
+  obituary: { ...gazetteType.body, minHeight: 130 },
   pressing: { minHeight: 130, alignItems: 'center', justifyContent: 'center', gap: 8 },
   pressingLabel: gazetteType.meta,
   badge: { ...gazetteType.meta, alignSelf: 'flex-start', borderWidth: StyleSheet.hairlineWidth, borderColor: newsprint.faded, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 },
-  service: gazetteType.meta,
+  service: { ...gazetteType.meta, textAlign: 'center' },
   actions: { gap: 10, marginTop: 10 },
 });

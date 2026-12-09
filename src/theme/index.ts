@@ -20,6 +20,8 @@ export const colors = {
   bubble: '#FFFFFF',
   ink: '#4A2C1A',
   inkMuted: '#6E5848',
+  /** Subtitles: warmer and darker than inkMuted, still clearly secondary. */
+  inkSoft: '#5A3D2B',
   line: '#E4D7C0',
   chip: '#EDE3CB',
   chipInk: '#5C4A2E',
@@ -32,6 +34,11 @@ export const colors = {
   danger: '#B5443A',
   grey: '#9AA0A6',
   sparkle: '#F2B33D',
+  seed: '#A8683A',
+  seedShine: '#C98F5E',
+  /** Today-chip fills: missed/slipped (soft rose) and kept (soft leaf). Text on both stays `ink`. */
+  chipMissed: '#F3D6D2',
+  chipKept: '#DCEBCF',
   sky: '#7fb7ff',
   statusThrivingText: '#3D7A2E',
   statusHungryText: '#8F6210',
@@ -56,6 +63,8 @@ export const appFontMap = {
 export const radii = {
   card: 32,
   control: 20,
+  /** Choice cards and evidence rows: rounded, but square enough to read as cards, not pills. */
+  choice: 18,
   tile: 14,
   pill: 999,
 } as const;
@@ -76,7 +85,9 @@ export const MIN_TAP_SIZE = 44;
  * stays on the system face for readability at small sizes and with Dynamic Type.
  */
 export const type = {
-  title: { fontFamily: fontFamilies.displayBold, fontSize: 32, lineHeight: 38 } satisfies TextStyle,
+  wordmark: { fontFamily: fontFamilies.displayBold, fontSize: 34, lineHeight: 40 } satisfies TextStyle,
+  title: { fontFamily: fontFamilies.displayBold, fontSize: 34, lineHeight: 40 } satisfies TextStyle,
+  subtitle: { fontFamily: fontFamilies.displayMedium, fontSize: 17, lineHeight: 22 } satisfies TextStyle,
   heading: { fontFamily: fontFamilies.displayBold, fontSize: 24, lineHeight: 30 } satisfies TextStyle,
   button: { fontFamily: fontFamilies.displaySemiBold, fontSize: 19, lineHeight: 24 } satisfies TextStyle,
   label: { fontFamily: fontFamilies.displaySemiBold, fontSize: 16, lineHeight: 21 } satisfies TextStyle,
