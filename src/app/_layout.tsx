@@ -4,6 +4,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
+import { WelcomeGate } from '@/components/WelcomeGate';
 import { DeathWatcher } from '@/services/DeathWatcher';
 import { appFontMap } from '@/theme';
 
@@ -34,6 +35,7 @@ export default function RootLayout() {
         />
       </Stack>
       <DeathWatcher />
+      <WelcomeGate />
     </GestureHandlerRootView>
   );
 }
