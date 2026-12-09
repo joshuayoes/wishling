@@ -402,6 +402,9 @@ export function SetupCard({ step, title, subtitle, children, footer }: SetupCard
   return (
     <KeyboardAvoidingView behavior="padding" style={styles.cardHost} pointerEvents="box-none">
       <View style={[styles.card, { paddingBottom: Math.max(insets.bottom, spacing.lg) + spacing.xs }]}>
+        {/* Cream skirt below the card: when the keyboard lifts the card, the keyboard's rounded
+            top corners would otherwise show the 3D yard through them. */}
+        <View style={styles.cardSkirt} pointerEvents="none" />
         <StepSprouts step={step} />
         <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={DISPLAY_MAX_FONT_SCALE}>
           {title}
@@ -439,6 +442,7 @@ const styles = StyleSheet.create({
     paddingTop: 20,
     ...shadows.card,
   },
+  cardSkirt: { position: 'absolute', top: '100%', left: 0, right: 0, height: 600, backgroundColor: colors.cream },
   title: { ...type.title, color: colors.ink, textAlign: 'center' },
   subtitle: { ...type.subtitle, color: colors.inkSoft, textAlign: 'center', marginTop: 4 },
   sprouts: { flexDirection: 'row', alignSelf: 'center', alignItems: 'flex-end', marginBottom: 8, height: 28 },

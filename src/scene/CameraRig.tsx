@@ -2,8 +2,10 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { type MutableRefObject, useRef } from 'react';
 import * as THREE from 'three';
 
-import { type OrbitControllerState } from './orbitState';
+import { DEFAULT_ORBIT, type OrbitControllerState } from './orbitState';
 import { type SceneCameraMode } from './pipCondition';
+import { getTiltTarget } from './tiltBridge';
+import { isToyDragActive } from './yardBridge';
 
 interface CameraRigProps {
   orbitRef: MutableRefObject<OrbitControllerState>;
@@ -116,13 +118,26 @@ export function CameraRig({ orbitRef, mode = 'yard', focusRef, introFrom }: Came
       }
     }
 
+    // Device tilt adds a small look-around on top of the orbit. Hold it still while a toy is
+    // held, so the thing under your finger doesn't slide away. The close-up and the hand-off
+    // intro take priority: tilt eases back to zero while they're on screen.
+    if (!isToyDragActive()) {
+      const tiltAllowed = mode !== 'closeup' && introRef.current === null;
+      const tilt = tiltAllowed ? getTiltTarget() : { azimuth: 0, polar: 0 };
+      const tiltDamping = 1 - Math.exp(-Math.min(delta, 0.05) * 8);
+      orbit.tiltAzimuth += (tilt.azimuth - orbit.tiltAzimuth) * tiltDamping;
+      orbit.tiltPolar += (tilt.polar - orbit.tiltPolar) * tiltDamping;
+    }
+    const azimuth = orbit.currentAzimuth + orbit.tiltAzimuth;
+    const orbitPolar = Math.max(DEFAULT_ORBIT.minPolar, Math.min(DEFAULT_ORBIT.maxPolar, orbit.currentPolar + orbit.tiltPolar));
+
     const lookTarget = current.look;
     const radius = current.radius * orbit.currentZoom;
-    const polar = Math.max(0.3, orbit.currentPolar - current.polarTilt);
+    const polar = Math.max(0.3, orbitPolar - current.polarTilt);
     const sinPhi = Math.sin(polar);
     const cosPhi = Math.cos(polar);
-    const sinTheta = Math.sin(orbit.currentAzimuth);
-    const cosTheta = Math.cos(orbit.currentAzimuth);
+    const sinTheta = Math.sin(azimuth);
+    const cosTheta = Math.cos(azimuth);
 
     camera.position.set(
       lookTarget.x + radius * sinPhi * sinTheta,
