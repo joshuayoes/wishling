@@ -92,11 +92,14 @@ export default function PetScreen() {
     setTimeout(() => setToast(null), 2200);
   }
 
+  // The welcome bubble's clock starts when the 3D yard draws its first frame, so a slow
+  // cold start (seconds on device) doesn't eat the whole greeting.
+  const [yardReady, setYardReady] = useState(false);
   useEffect(() => {
-    if (!showWelcome) return;
-    const timer = setTimeout(() => setShowWelcome(false), 4500);
+    if (!showWelcome || !yardReady) return;
+    const timer = setTimeout(() => setShowWelcome(false), 6000);
     return () => clearTimeout(timer);
-  }, [showWelcome]);
+  }, [showWelcome, yardReady]);
 
   useEffect(() => () => {
     if (pantomimeTimerRef.current) clearInterval(pantomimeTimerRef.current);
@@ -171,9 +174,10 @@ export default function PetScreen() {
     const from = getSimulatedNow();
     skipDays(1);
     const to = getSimulatedNow();
-    if (stepMode === 'demo') {
-      await syncSteps(from, to, createSimulatedStepSource(createDemoStepScript(wishling.createdAt)));
-    }
+    // Skipping is a demo control: skipped days are in the simulated future, so a real
+    // pedometer has no data for them (they'd count as "missing" and change nothing).
+    // Always backfill them from the demo script, whatever the step mode.
+    await syncSteps(from, to, createSimulatedStepSource(createDemoStepScript(wishling.createdAt)));
   };
 
   const onStartOver = () => {
@@ -270,6 +274,7 @@ export default function PetScreen() {
         condition={hungerToSceneCondition(vitals)}
         cameraMode={cameraMode}
         phase={isDead ? 'memorial' : 'pet'}
+        onFps={yardReady ? undefined : () => setYardReady(true)}
       />
 
       <View pointerEvents="box-none" style={[styles.topBar, { paddingTop: insets.top + 6 }]}>
@@ -300,7 +305,7 @@ export default function PetScreen() {
         </View>
       </View>
 
-      {showWelcome && !isDead && (
+      {showWelcome && yardReady && !isDead && (
         <View pointerEvents="none" style={[styles.bubble, { top: insets.top + 74 }]}>
           <Text style={styles.bubbleLabel}>Welcome home, {wishling.name}!</Text>
         </View>
