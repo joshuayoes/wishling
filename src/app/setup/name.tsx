@@ -1,13 +1,14 @@
 import { haptics } from '@/services/haptics';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, TextInput } from 'react-native';
+import { Text, TextInput } from 'react-native';
 
-import { Button, palette, SetupCard } from '@/components/ui';
+import { Button, fieldLabelStyle, inputFocusedStyle, inputStyle, SetupCard } from '@/components/ui';
 import { traitsForWish } from '@/domain/traits';
 import { describeWish } from '@/domain/wish';
 import { useSetupDraftStore } from '@/state/setupDraft';
 import { useWishlingStore } from '@/state/wishling';
+import { colors } from '@/theme';
 
 /** Step 3 (mockup 03): the egg has hatched (setup/_layout swaps it for the pet). Name it, any name. */
 export default function NameScreen() {
@@ -17,6 +18,7 @@ export default function NameScreen() {
   const adopt = useWishlingStore((state) => state.adopt);
   // Deliberately empty: the demo types the name live.
   const [name, setName] = useState('');
+  const [focused, setFocused] = useState(false);
   const traits = traitsForWish({ intent, goal });
   const canOpen = name.trim().length > 0;
 
@@ -37,13 +39,16 @@ export default function NameScreen() {
       title={`Meet your ${traits.speciesTitle}`}
       subtitle={`Your wish to ${describeWish({ intent, goal })} hatched a curious little explorer.`}
       footer={<Button label="Open the garden gate" disabled={!canOpen} onPress={openGate} testID="name-open-gate" />}>
-      <Text style={styles.label}>Wishling name</Text>
+      <Text style={fieldLabelStyle}>Wishling name</Text>
       <TextInput
         value={name}
         onChangeText={setName}
         placeholder="Give them a name"
-        placeholderTextColor={palette.grey}
-        style={styles.input}
+        placeholderTextColor={colors.grey}
+        style={[inputStyle, focused && inputFocusedStyle]}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        accessibilityLabel="Wishling name"
         maxLength={24}
         autoCapitalize="words"
         autoCorrect={false}
@@ -54,17 +59,3 @@ export default function NameScreen() {
     </SetupCard>
   );
 }
-
-const styles = StyleSheet.create({
-  label: { fontSize: 15, fontWeight: '600', color: palette.ink },
-  input: {
-    backgroundColor: palette.card,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: palette.line,
-    paddingHorizontal: 14,
-    paddingVertical: 13,
-    fontSize: 17,
-    color: palette.ink,
-  },
-});

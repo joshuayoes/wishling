@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { PipSceneView } from '@/components/PipSceneView';
+import type { PipLook } from '@/domain/traits';
 import type { PipCondition, SceneCameraMode, ScenePhase } from '@/scene/pipCondition';
 import type { YardHapticKind } from '@/scene/yardInteractionState';
 
@@ -16,6 +17,8 @@ type PipStageDomProps = {
   /** Native safe-area insets; the WebView can't read them itself. */
   safeTop: number;
   safeBottom: number;
+  /** Per-wish look; a plain object, so it serializes across the DOM bridge. */
+  look?: PipLook;
   /** Native action: called about once a second with the WebView's render rate. */
   onFps?: (framesPerSecond: number) => Promise<void>;
   /** Native action: yard-play haptics (expo-haptics is a no-op inside the WebView). */
@@ -37,6 +40,7 @@ export default function PipStageDom({
   showHud,
   safeTop,
   safeBottom,
+  look,
   onFps,
   onHaptic,
 }: PipStageDomProps) {
@@ -58,6 +62,7 @@ export default function PipStageDom({
           phase={phase}
           showHud={showHud}
           onHaptic={onHaptic ? (kind) => void onHaptic(kind) : undefined}
+          look={look}
         />
       </div>
     </SafeAreaProvider>

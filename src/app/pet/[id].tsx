@@ -6,12 +6,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PipStage } from '@/components/PipStage';
 import { StatsSheet } from '@/components/StatsSheet';
-import { Button, palette, titleFont } from '@/components/ui';
+import { Button, IconBubble, NameBadge, palette, SpeechBubble } from '@/components/ui';
 import { wishUsesSteps } from '@/domain/permissions';
 import { createSimulatedStepSource, DAILY_STEP_GOAL } from '@/domain/steps';
 import { createDemoStepScript, stepProgress } from '@/domain/stepSync';
 import { startOfLocalDay } from '@/domain/time';
-import { traitsForWish } from '@/domain/traits';
+import { lookForWish, traitsForWish } from '@/domain/traits';
 import { deriveWishlingVitals, hungerToSceneCondition } from '@/domain/vitals';
 import { describeWish } from '@/domain/wish';
 import type { LifeState, TodayStatus, WishIntent } from '@/domain/wishling';
@@ -19,6 +19,7 @@ import { useSimulatedNow } from '@/hooks/use-simulated-now';
 import { useTodaySteps } from '@/hooks/use-today-steps';
 import { getSimulatedNow, useClockStore } from '@/state/clock';
 import { useWishlingStore } from '@/state/wishling';
+import { colors, DISPLAY_MAX_FONT_SCALE, radii, type } from '@/theme';
 
 /** Time-skip and reset controls: always in dev builds, and in builds made with EXPO_PUBLIC_DEMO_CONTROLS=1. */
 const SHOW_DEMO_CONTROLS = __DEV__ || process.env.EXPO_PUBLIC_DEMO_CONTROLS === '1';
@@ -46,6 +47,14 @@ function healthColor(health: number, isDead: boolean): string {
   if (health > 60) return palette.leaf;
   if (health > 30) return palette.amber;
   return palette.danger;
+}
+
+/** AA-contrast text colour for the life-state heading (the bar colours are too light for text). */
+function healthTextColor(health: number, isDead: boolean): string {
+  if (isDead) return colors.statusGoneText;
+  if (health > 60) return colors.statusThrivingText;
+  if (health > 30) return colors.statusHungryText;
+  return colors.statusStarvingText;
 }
 
 type Pantomime = { dayStartMs: number; steps: number };
@@ -125,6 +134,7 @@ export default function PetScreen() {
   if (!wishling || !vitals || wishling.id !== id) return <Redirect href="/" />;
 
   const traits = traitsForWish(wishling.wish);
+  const look = lookForWish(wishling.wish);
   const usesSteps = wishUsesSteps(wishling.wish);
   const isStopWish = wishling.wish.intent === 'stop';
   const dayNumber = Math.floor(vitals.ageDays) + 1;
@@ -198,12 +208,13 @@ export default function PetScreen() {
   };
 
   const color = healthColor(vitals.health, isDead);
+  const textColor = healthTextColor(vitals.health, isDead);
 
   const openFuneral = () => router.push({ pathname: '/funeral/[id]', params: { id: wishling.id } });
 
   const memorialPeek = (
     <>
-      <Text style={[styles.lifeState, { color }]}>Rest in peace, {wishling.name}</Text>
+      <Text maxFontSizeMultiplier={DISPLAY_MAX_FONT_SCALE} style={[styles.lifeState, { color: textColor }]}>Rest in peace, {wishling.name}</Text>
       <Text style={styles.memorialLine}>
         {/* Same day count as the obituary (rounded age), so the two never disagree. */}
         They lived {countLabel(Math.max(1, Math.round(vitals.ageDays)), 'day')} and kept the wish{' '}
@@ -219,8 +230,8 @@ export default function PetScreen() {
   ) : (
     <>
       <View style={styles.row}>
-        <Text style={[styles.lifeState, { color }]}>{LIFE_STATE_LABEL[vitals.lifeState]}</Text>
-        <Text style={styles.todayChip}>{TODAY_LABEL[wishling.wish.intent][vitals.todayStatus]}</Text>
+        <Text maxFontSizeMultiplier={DISPLAY_MAX_FONT_SCALE} style={[styles.lifeState, { color: textColor }]}>{LIFE_STATE_LABEL[vitals.lifeState]}</Text>
+        <Text maxFontSizeMultiplier={DISPLAY_MAX_FONT_SCALE} style={styles.todayChip}>{TODAY_LABEL[wishling.wish.intent][vitals.todayStatus]}</Text>
       </View>
       <Meter label="Health" value={`${Math.round(vitals.health)}`} fraction={vitals.health / 100} color={color} />
       {usesSteps && (
@@ -247,7 +258,7 @@ export default function PetScreen() {
             label="I kept it"
             onPress={onCheckIn}
             disabled={vitals.todayStatus === 'violated'}
-            style={styles.flex}
+            containerStyle={styles.flex}
             testID="pet-check-in"
           />
           <Button
@@ -255,7 +266,7 @@ export default function PetScreen() {
             variant="secondary"
             onPress={onSlip}
             disabled={vitals.todayStatus === 'violated'}
-            style={styles.flex}
+            containerStyle={styles.flex}
             testID="pet-slip"
           />
         </View>
@@ -285,48 +296,33 @@ export default function PetScreen() {
         condition={hungerToSceneCondition(vitals)}
         cameraMode={cameraMode}
         phase={isDead ? 'memorial' : 'pet'}
+        look={look}
         onFps={yardReady ? undefined : () => setYardReady(true)}
       />
 
       <View pointerEvents="box-none" style={[styles.topBar, { paddingTop: insets.top + 6 }]}>
-        <View style={[styles.badge, { borderColor: traits.accentColor }]}>
-          <Text style={styles.badgeName} numberOfLines={1}>
-            {wishling.name}
-          </Text>
-          <Text style={[styles.badgeSpecies, { color: traits.accentColor }]}>{traits.speciesTitle}</Text>
-        </View>
+        <NameBadge
+          name={wishling.name}
+          species={traits.speciesTitle}
+          accentColor={isDead ? colors.statusGoneText : traits.accentColor}
+        />
         <View style={styles.topActions}>
-          <Pressable
-            accessibilityRole="button"
+          <IconBubble
+            glyph={cameraMode === 'yard' ? '🔍' : '🏡'}
             accessibilityLabel={cameraMode === 'yard' ? `Follow ${wishling.name}` : 'Show the whole yard'}
             onPress={() => setCameraChoice({ mode: cameraMode === 'yard' ? 'pip' : 'yard', whileDead: isDead })}
-            style={styles.smallPill}>
-            <Text style={styles.smallPillLabel}>{cameraMode === 'yard' ? '🔍' : '🏡'}</Text>
-          </Pressable>
+          />
           {SHOW_DEMO_CONTROLS && !isDead && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Skip a day"
-              onPress={onSkipDay}
-              style={styles.smallPill}
-              testID="pet-skip-day">
-              <Text style={styles.smallPillLabel}>⏩</Text>
-            </Pressable>
+            <IconBubble glyph="⏩" accessibilityLabel="Skip a day" onPress={onSkipDay} testID="pet-skip-day" />
           )}
         </View>
       </View>
 
-      {showWelcome && yardReady && !isDead && (
-        <View pointerEvents="none" style={[styles.bubble, { top: insets.top + 74 }]}>
-          <Text style={styles.bubbleLabel}>Welcome home, {wishling.name}!</Text>
-        </View>
+      {showWelcome && yardReady && !isDead && !toast && (
+        <SpeechBubble text={`Welcome home, ${wishling.name}!`} style={[styles.bubble, { top: insets.top + 84 }]} />
       )}
 
-      {toast && (
-        <View pointerEvents="none" style={[styles.toast, { top: insets.top + 74 }]}>
-          <Text style={styles.toastLabel}>{toast}</Text>
-        </View>
-      )}
+      {toast && <SpeechBubble key={toast} text={toast} style={[styles.bubble, { top: insets.top + 84 }]} />}
 
       <StatsSheet peek={peek} details={details} />
     </View>
@@ -357,15 +353,15 @@ function Meter({ label, value, fraction, color }: MeterProps) {
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <View style={styles.stat}>
-      <Text style={styles.statValue}>{value}</Text>
+      <Text maxFontSizeMultiplier={DISPLAY_MAX_FONT_SCALE} style={styles.statValue}>{value}</Text>
       <Text style={styles.statLabel}>{label}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  memorialLine: { fontSize: 16, color: palette.muted },
-  screen: { flex: 1, backgroundColor: palette.sky },
+  memorialLine: { ...type.body, color: colors.inkMuted },
+  screen: { flex: 1, backgroundColor: colors.sky },
   topBar: {
     position: 'absolute',
     top: 0,
@@ -376,81 +372,47 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'flex-start',
   },
-  badge: {
-    backgroundColor: palette.cream,
-    borderRadius: 16,
-    borderWidth: 2,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    maxWidth: 220,
-  },
-  badgeName: { ...titleFont, fontSize: 18, color: palette.ink },
-  badgeSpecies: { fontSize: 12, fontWeight: '700' },
-  topActions: { flexDirection: 'row', gap: 8 },
-  smallPill: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(251,244,230,0.92)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  smallPillLabel: { fontSize: 18 },
-  bubble: {
-    position: 'absolute',
-    alignSelf: 'center',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    shadowColor: '#3B2A1E',
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-  },
-  bubbleLabel: { fontSize: 17, fontWeight: '700', color: palette.ink },
-  toast: {
-    position: 'absolute',
-    alignSelf: 'center',
-    backgroundColor: 'rgba(74,44,26,0.9)',
-    borderRadius: 16,
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-  },
-  toastLabel: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  lifeState: { ...titleFont, fontSize: 22 },
+  topActions: { flexDirection: 'row', gap: 10 },
+  bubble: { position: 'absolute', alignSelf: 'center', maxWidth: '86%' },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  lifeState: { ...type.heading, flexShrink: 1 },
   todayChip: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: palette.pillInk,
-    backgroundColor: palette.pill,
-    borderRadius: 10,
+    ...type.chip,
+    color: colors.chipInk,
+    backgroundColor: colors.chip,
+    borderRadius: radii.pill,
     overflow: 'hidden',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
   },
   meter: { gap: 6 },
   meterHeader: { flexDirection: 'row', justifyContent: 'space-between' },
-  meterLabel: { fontSize: 14, fontWeight: '600', color: palette.muted },
-  meterValue: { fontSize: 14, fontWeight: '700', color: palette.ink },
-  meterTrack: { height: 10, borderRadius: 5, backgroundColor: palette.line, overflow: 'hidden' },
-  meterFill: { height: '100%', borderRadius: 5 },
+  meterLabel: { ...type.label, fontSize: 15, color: colors.inkMuted },
+  meterValue: { ...type.label, fontSize: 15, color: colors.ink },
+  meterTrack: {
+    height: 14,
+    borderRadius: radii.pill,
+    backgroundColor: colors.line,
+    overflow: 'hidden',
+  },
+  meterFill: { height: '100%', borderRadius: radii.pill },
   buttonRow: { flexDirection: 'row', gap: 10 },
   flex: { flex: 1 },
-  wish: { fontSize: 15, color: palette.muted, fontStyle: 'italic' },
+  wish: { ...type.body, color: colors.inkMuted, fontStyle: 'italic' },
   statsRow: { flexDirection: 'row', gap: 10 },
   stat: {
     flex: 1,
-    backgroundColor: palette.card,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: palette.line,
-    paddingVertical: 10,
+    backgroundColor: colors.surface,
+    borderRadius: radii.control,
+    borderWidth: 2,
+    borderColor: colors.line,
+    borderBottomWidth: 4,
+    borderBottomColor: colors.secondaryDeep,
+    paddingVertical: 12,
     alignItems: 'center',
   },
-  statValue: { ...titleFont, fontSize: 20, color: palette.ink },
-  statLabel: { fontSize: 12, color: palette.muted },
+  statValue: { ...type.stat, color: colors.ink },
+  statLabel: { ...type.small, color: colors.inkMuted },
 });
 
 function countLabel(count: number, unit: string): string {

@@ -15,6 +15,7 @@ import {
   View,
 } from 'react-native';
 
+import { type PipLook } from '@/domain/traits';
 import { type PipHudSnapshot } from '@/scene/entities/PipEntity';
 import { type PipCondition, type SceneCameraMode, type ScenePhase } from '@/scene/pipCondition';
 import {
@@ -47,6 +48,11 @@ type PipSceneViewProps = {
   phase?: ScenePhase;
   /** Carter's in-scene HUD (name card, mood bar, drag hint). The app draws its own, so it hides this. */
   showHud?: boolean;
+  /**
+   * Per-wish look (body hue, leaf colour, spots, size, tilt), from `lookForWish`.
+   * Not consumed yet: see the TODO(look) where `PipBackyardScene` is rendered.
+   */
+  look?: PipLook;
 };
 
 export function PipSceneView({
@@ -230,6 +236,12 @@ export function PipSceneView({
     <Canvas
       camera={{ fov: 42, near: 0.1, far: 100, position: [0.8, 6.2, 11.4] }}
       style={styles.canvas}>
+      {/*
+        TODO(look): pass the `look` prop (PipSceneViewProps.look) into PipBackyardScene → PipEntity
+        and apply it there: tint the body to look.bodyHue, the ears/leaf to look.leafColor, add
+        look.spotCount freckles in look.spotColor, scale by look.sizeScale, tilt by look.tilt.
+        Left undone so this pass doesn't touch src/scene/** while yard play is being ported.
+      */}
       <PipBackyardScene
         orbitRef={orbitRef}
         onHudUpdate={handleHudUpdate}
