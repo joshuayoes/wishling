@@ -3,9 +3,11 @@ import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
+import { DeathWatcher } from '@/services/DeathWatcher';
+
 SplashScreen.preventAutoHideAsync();
 
-// TimeSkipPill overlay, DeathWatcher and the notification handler mount here (build steps 4–6).
+// TimeSkipPill overlay and the notification handler mount here too (build steps 4–6).
 export default function RootLayout() {
   useEffect(() => {
     SplashScreen.hideAsync();
@@ -24,6 +26,7 @@ export default function RootLayout() {
           options={{ presentation: 'fullScreenModal', animation: 'fade', gestureEnabled: false }}
         />
       </Stack>
+      <DeathWatcher />
     </GestureHandlerRootView>
   );
 }
