@@ -35,6 +35,8 @@ export type PipStageProps = {
   tiltEnabled?: boolean;
   /** Spike instrumentation only. */
   onFps?: (framesPerSecond: number) => void;
+  /** Yard moments (play), for sound. Omitted = silent (setup, the hatch, the grave). */
+  onYardEvent?: (kind: YardHapticKind) => void;
 };
 
 /**
@@ -49,6 +51,7 @@ export function PipStage({
   look,
   tiltEnabled = false,
   onFps,
+  onYardEvent,
 }: PipStageProps) {
   const insets = useSafeAreaInsets();
   const domRef = useRef<PipStageDomHandle>(null);
@@ -79,7 +82,10 @@ export function PipStage({
         safeBottom={insets.bottom}
         look={look}
         onFps={onFps ? async (framesPerSecond: number) => onFps(framesPerSecond) : undefined}
-        onHaptic={async (kind: YardHapticKind) => haptics.yard(kind)}
+        onHaptic={async (kind: YardHapticKind) => {
+          haptics.yard(kind);
+          onYardEvent?.(kind);
+        }}
         onPlay={phase === 'pet' ? onPlay : undefined}
         introCameraFrom={introCameraFrom}
         dom={{

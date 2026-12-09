@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useYardAudio } from '@/audio/useYardAudio';
 import { LiveStepsDebugPanel } from '@/components/LiveStepsDebugPanel';
 import { PipStage } from '@/components/PipStage';
 import { StatsSheet } from '@/components/StatsSheet';
@@ -143,6 +144,8 @@ export default function PetScreen() {
   const isDead = vitals?.lifeState === 'dead';
   // Just died on screen: Pip stays in the yard, lying where it fell, until the dusk brings the grave.
   const isFalling = useDeathBeatStore((state) => state.fallingId !== null && state.fallingId === wishling?.id);
+  // Yard sounds only while Pip is alive in the yard: silent for the fall and the grave.
+  const yardAudio = useYardAudio(!!wishling && !isDead && !isFalling);
 
   function celebrate(message: string) {
     setToast(message);
@@ -365,6 +368,7 @@ export default function PetScreen() {
         look={look}
         tiltEnabled={!isDead && !isFalling}
         onFps={yardReady ? undefined : () => setYardReady(true)}
+        onYardEvent={!isDead && !isFalling ? yardAudio.onYardEvent : undefined}
       />
 
       <Wordmark style={[styles.wordmark, { top: insets.top + 2 }]} />
