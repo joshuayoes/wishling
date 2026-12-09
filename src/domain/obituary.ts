@@ -1,12 +1,5 @@
 import { describeWish } from './wish';
-import type { Wishling, WishlingVitals } from './wishling';
-
-/** One judged day (the health-model contract): kept, broken, or no evidence. */
-export type DayOutcome = {
-  dayStartMs: number;
-  outcome: 'fulfilled' | 'violated' | 'missing';
-  steps?: number;
-};
+import type { ClassifiedDay, Wishling, WishlingVitals } from './wishling';
 
 /** The few vitals an obituary needs, frozen at the moment of death. */
 export type ObituaryVitals = Pick<WishlingVitals, 'timesFed' | 'longestStreakDays' | 'ageDays'>;
@@ -36,7 +29,7 @@ export type TemplateObituary = {
 type ObituaryFactsInput = {
   wishling: Wishling;
   vitals: ObituaryVitals;
-  days: Array<DayOutcome>;
+  days: Array<ClassifiedDay>;
   diedAt: number;
   speciesTitle?: string;
 };
@@ -88,6 +81,16 @@ function plural(count: number, singular: string, pluralForm = `${singular}s`): s
   return `${count} ${count === 1 ? singular : pluralForm}`;
 }
 
+/** "It was kept 4 times" / "It was never kept, not even once" */
+function keptPhrase(daysKept: number): string {
+  return daysKept === 0 ? 'It was never kept, not even once' : `It was kept ${plural(daysKept, 'time')}`;
+}
+
+/** "a personal best streak of 3 days" / "no streak to speak of" */
+function streakPhrase(bestStreakDays: number): string {
+  return bestStreakDays === 0 ? 'no streak to speak of' : `a personal best streak of ${plural(bestStreakDays, 'day')}`;
+}
+
 /** Stable small hash so the same pet always gets the same template (no flicker between renders). */
 export function nameHash(name: string): number {
   let hash = 0;
@@ -113,7 +116,7 @@ const TEMPLATES: Array<(facts: ObituaryFacts) => Omit<TemplateObituary, 'survive
     headline: `Local ${facts.speciesTitle} ${facts.name} dies of ${facts.causeOfDeath}`,
     body: [
       `${facts.name}, a ${facts.speciesTitle} of the fenced backyard, passed away after ${plural(facts.daysLived, 'day')} of life and ${facts.causeOfDeath}.`,
-      `Friends remember ${facts.name} for one simple wish: to ${facts.wishText}. It was kept ${plural(facts.daysKept, 'time')}, with a personal best streak of ${plural(facts.bestStreakDays, 'day')}.`,
+      `Friends remember ${facts.name} for one simple wish: to ${facts.wishText}. ${keptPhrase(facts.daysKept)}, with ${streakPhrase(facts.bestStreakDays)}.`,
       `Neighbors describe the final week as "quiet," "mostly lying down," and "honestly, avoidable."`,
     ],
   }),
@@ -121,16 +124,20 @@ const TEMPLATES: Array<(facts: ObituaryFacts) => Omit<TemplateObituary, 'survive
     headline: `${facts.name}, ${plural(facts.daysLived, 'day')} old, gone too soon`,
     body: [
       `The Backyard Gazette regrets to report the passing of ${facts.name}, a beloved ${facts.speciesTitle}.`,
-      `${facts.name} was hatched from a single wish, to ${facts.wishText}, and was fed by it ${plural(facts.daysKept, 'time')} before ${facts.causeOfDeath} set in.`,
-      `${facts.name} leaves behind a best streak of ${plural(facts.bestStreakDays, 'day')} and a yard that feels noticeably larger.`,
+      `${facts.name} was hatched from a single wish, to ${facts.wishText}, and was fed by it ${facts.daysKept === 0 ? 'exactly never' : plural(facts.daysKept, 'time')} before ${facts.causeOfDeath} set in.`,
+      `${facts.name} leaves behind ${streakPhrase(facts.bestStreakDays).replace('a personal best', 'a best')} and a yard that feels noticeably larger.`,
     ],
   }),
   (facts) => ({
     headline: `${facts.speciesTitle} lost to ${facts.causeOfDeath}; yard in mourning`,
     body: [
       `${facts.name} died peacefully, if dramatically, in the backyard this week.`,
-      `Born of a wish to ${facts.wishText}, ${facts.name} was fed ${plural(facts.daysKept, 'day')} out of ${plural(facts.daysLived, 'day')}, which friends call "a real effort, at first."`,
-      `The family notes that ${facts.name}'s best streak of ${plural(facts.bestStreakDays, 'day')} still stands as a backyard record.`,
+      facts.daysKept === 0
+        ? `Born of a wish to ${facts.wishText}, ${facts.name} was not fed once in ${plural(facts.daysLived, 'day')}, which friends call "a bold strategy."`
+        : `Born of a wish to ${facts.wishText}, ${facts.name} was fed ${plural(facts.daysKept, 'day')} out of ${plural(facts.daysLived, 'day')}, which friends call "a real effort, at first."`,
+      facts.bestStreakDays === 0
+        ? `The family notes that ${facts.name} was, above all, a creature of potential.`
+        : `The family notes that ${facts.name}'s best streak of ${plural(facts.bestStreakDays, 'day')} still stands as a backyard record.`,
     ],
   }),
 ];

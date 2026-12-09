@@ -1,10 +1,18 @@
 import { buildObituaryFacts, type ObituaryFacts } from '@/domain/obituary';
-import { deriveWishlingVitals } from '@/domain/vitals';
+import { addLocalDays, startOfLocalDay } from '@/domain/time';
+import { classifyDays, deathTimestamp, deriveWishlingVitals } from '@/domain/vitals';
 import type { Wishling } from '@/domain/wishling';
 import { useWishlingStore } from '@/state/wishling';
 
 import { writeObituaryOnce, type ObituaryText } from './eulogy';
-import { classifyDays, projectedDeathAt } from './vitalsContract';
+
+/**
+ * When this pet died, or (while dying) when it will if today goes unkept: the end of today.
+ * Health only falls when a day is judged, so death lands at a day's end (or a stop-wish slip).
+ */
+export function projectedDeathAt(wishling: Wishling, simulatedNow: number): number {
+  return wishling.diedAt ?? deathTimestamp(wishling, simulatedNow) ?? addLocalDays(startOfLocalDay(simulatedNow), 1);
+}
 
 /** Facts as of the (actual or projected) moment of death, so a pre-written obituary stays truthful. */
 export function obituaryFactsFor(wishling: Wishling, simulatedNow: number, speciesTitle?: string): ObituaryFacts {

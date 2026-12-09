@@ -8,11 +8,11 @@ import {
   obituaryPrompt,
   templateObituary,
   templateObituaryText,
-  type DayOutcome,
   type ObituaryFacts,
 } from '../obituary';
+import type { ClassifiedDay } from '../wishling';
 
-const days: Array<DayOutcome> = [
+const days: Array<ClassifiedDay> = [
   { dayStartMs: atDay(0, 0), outcome: 'fulfilled', steps: 10_400 },
   { dayStartMs: atDay(1, 0), outcome: 'fulfilled', steps: 11_000 },
   { dayStartMs: atDay(2, 0), outcome: 'violated', steps: 3_000 },
@@ -93,6 +93,13 @@ describe('templateObituary', () => {
     expect(text).toContain('walk 10,000 steps a day');
     expect(obituary.survivedBy).toMatch(/^Clover is survived by .*(tire swing|squirrel|apple tree|watering can)/);
     expect(obituary.service.length).toBeGreaterThan(0);
+  });
+
+  it('never prints "0 times" or "streak of 0 days"', () => {
+    for (const name of ['Pip', 'Clover', 'Biscuit', 'Moss', 'Juniper', 'Fig']) {
+      const text = templateObituaryText(templateObituary(factsFor(name, { daysKept: 0, bestStreakDays: 0 })));
+      expect(text).not.toMatch(/\b0 (times|days)\b/);
+    }
   });
 
   it('pluralizes single days correctly', () => {
