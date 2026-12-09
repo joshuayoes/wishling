@@ -12,7 +12,7 @@ import { createSimulatedStepSource, DAILY_STEP_GOAL } from '@/domain/steps';
 import { createDemoStepScript, stepProgress } from '@/domain/stepSync';
 import { startOfLocalDay } from '@/domain/time';
 import { traitsForWish } from '@/domain/traits';
-import { deriveWishlingVitals, hasNewlyDied, hungerToSceneCondition } from '@/domain/vitals';
+import { deriveWishlingVitals, hungerToSceneCondition } from '@/domain/vitals';
 import { describeWish } from '@/domain/wish';
 import type { LifeState, TodayStatus, WishIntent } from '@/domain/wishling';
 import { useSimulatedNow } from '@/hooks/use-simulated-now';
@@ -57,7 +57,6 @@ export default function PetScreen() {
   const wishling = useWishlingStore((state) => state.wishling);
   const stepMode = useWishlingStore((state) => state.stepMode);
   const checkIn = useWishlingStore((state) => state.checkIn);
-  const markDead = useWishlingStore((state) => state.markDead);
   const syncSteps = useWishlingStore((state) => state.syncSteps);
   const skipDays = useClockStore((state) => state.skipDays);
   const reportSlip = useWishlingStore((state) => state.reportSlip);
@@ -102,11 +101,6 @@ export default function PetScreen() {
   useEffect(() => () => {
     if (pantomimeTimerRef.current) clearInterval(pantomimeTimerRef.current);
   }, []);
-
-  // DeathWatcher (local fallback): stamp diedAt the first time vitals say dead. Idempotent.
-  useEffect(() => {
-    if (wishling && vitals && hasNewlyDied(wishling, vitals)) markDead();
-  }, [wishling, vitals, markDead]);
 
   // Real pedometer: auto check-in once today's live count reaches the goal.
   const pedometerGoalMet = stepMode === 'pedometer' && pedometerStepsToday >= DAILY_STEP_GOAL;
@@ -190,7 +184,24 @@ export default function PetScreen() {
 
   const color = healthColor(vitals.health, isDead);
 
-  const peek = (
+  const openFuneral = () => router.push({ pathname: '/funeral/[id]', params: { id: wishling.id } });
+
+  const memorialPeek = (
+    <>
+      <Text style={[styles.lifeState, { color }]}>Rest in peace, {wishling.name}</Text>
+      <Text style={styles.memorialLine}>
+        {/* Same day count as the obituary (rounded age), so the two never disagree. */}
+        They lived {countLabel(Math.max(1, Math.round(vitals.ageDays)), 'day')} and kept the wish{' '}
+        {countLabel(vitals.timesFed, 'day')}.
+      </Text>
+      <Button label="Make a new wish" onPress={onStartOver} testID="pet-new-wish" />
+      <Button label="Read their story" variant="secondary" onPress={openFuneral} testID="pet-funeral" />
+    </>
+  );
+
+  const peek = isDead ? (
+    memorialPeek
+  ) : (
     <>
       <View style={styles.row}>
         <Text style={[styles.lifeState, { color }]}>{LIFE_STATE_LABEL[vitals.lifeState]}</Text>
@@ -214,16 +225,24 @@ export default function PetScreen() {
           </Animated.View>
         </Pressable>
       )}
-      {isDead ? (
-        <Button
-          label="Say goodbye"
-          onPress={() => router.push({ pathname: '/funeral/[id]', params: { id: wishling.id } })}
-          testID="pet-funeral"
-        />
-      ) : isStopWish ? (
+      {isStopWish ? (
         <View style={styles.buttonRow}>
-          <Button label="I kept it" onPress={onCheckIn} style={styles.flex} testID="pet-check-in" />
-          <Button label="I slipped" variant="secondary" onPress={onSlip} style={styles.flex} testID="pet-slip" />
+          {/* Once today has slipped it's decided; a second slip or a "kept it" would mean nothing. */}
+          <Button
+            label="I kept it"
+            onPress={onCheckIn}
+            disabled={vitals.todayStatus === 'violated'}
+            style={styles.flex}
+            testID="pet-check-in"
+          />
+          <Button
+            label="I slipped"
+            variant="secondary"
+            onPress={onSlip}
+            disabled={vitals.todayStatus === 'violated'}
+            style={styles.flex}
+            testID="pet-slip"
+          />
         </View>
       ) : (
         <Button label={fedToday ? 'Checked in today ✓' : 'Check in'} onPress={onCheckIn} testID="pet-check-in" />
@@ -239,7 +258,7 @@ export default function PetScreen() {
         <Stat label="Best streak" value={`${vitals.longestStreakDays}d`} />
         <Stat label="Times fed" value={`${vitals.timesFed}`} />
       </View>
-      {SHOW_DEMO_CONTROLS && (
+      {SHOW_DEMO_CONTROLS && !isDead && (
         <Button label="Start over (demo)" variant="ghost" onPress={onStartOver} testID="pet-start-over" />
       )}
     </>
@@ -247,7 +266,11 @@ export default function PetScreen() {
 
   return (
     <View style={styles.screen}>
-      <PipStage condition={hungerToSceneCondition(vitals)} cameraMode={cameraMode} />
+      <PipStage
+        condition={hungerToSceneCondition(vitals)}
+        cameraMode={cameraMode}
+        phase={isDead ? 'memorial' : 'pet'}
+      />
 
       <View pointerEvents="box-none" style={[styles.topBar, { paddingTop: insets.top + 6 }]}>
         <View style={[styles.badge, { borderColor: traits.accentColor }]}>
@@ -264,7 +287,7 @@ export default function PetScreen() {
             style={styles.smallPill}>
             <Text style={styles.smallPillLabel}>{cameraMode === 'yard' ? '🔍' : '🏡'}</Text>
           </Pressable>
-          {SHOW_DEMO_CONTROLS && (
+          {SHOW_DEMO_CONTROLS && !isDead && (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Skip a day"
@@ -277,7 +300,7 @@ export default function PetScreen() {
         </View>
       </View>
 
-      {showWelcome && (
+      {showWelcome && !isDead && (
         <View pointerEvents="none" style={[styles.bubble, { top: insets.top + 74 }]}>
           <Text style={styles.bubbleLabel}>Welcome home, {wishling.name}!</Text>
         </View>
@@ -325,6 +348,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
+  memorialLine: { fontSize: 16, color: palette.muted },
   screen: { flex: 1, backgroundColor: palette.sky },
   topBar: {
     position: 'absolute',
@@ -412,3 +436,7 @@ const styles = StyleSheet.create({
   statValue: { ...titleFont, fontSize: 20, color: palette.ink },
   statLabel: { fontSize: 12, color: palette.muted },
 });
+
+function countLabel(count: number, unit: string): string {
+  return `${count} ${unit}${count === 1 ? '' : 's'}`;
+}

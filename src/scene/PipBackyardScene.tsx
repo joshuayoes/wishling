@@ -5,6 +5,7 @@ import { CameraRig } from './CameraRig';
 import { EggEntity } from './entities/EggEntity';
 import { createInitialBallState } from './entities/pipAI';
 import { PipEntity, type PipHudSnapshot } from './entities/PipEntity';
+import { TombstoneEntity } from './entities/TombstoneEntity';
 import { CottageHouse } from './environment/CottageHouse';
 import { SkyAndMeadow } from './environment/SkyAndMeadow';
 import { YardProps } from './environment/YardProps';
@@ -70,9 +71,11 @@ export function PipBackyardScene({
       <CottageHouse />
       <YardProps ballStateRef={ballStateRef} isSproutWateredRef={isSproutWateredRef} />
 
-      {/* Pip — independent animated wandering pet entity (or its egg, before hatching) */}
+      {/* Pip — independent animated wandering pet entity (its egg before hatching, its grave after) */}
       {phase === 'egg' ? (
         <EggEntity focusRef={pipFocusRef} />
+      ) : phase === 'memorial' ? (
+        <TombstoneEntity focusRef={pipFocusRef} />
       ) : (
         <PipEntity
           ballStateRef={ballStateRef}

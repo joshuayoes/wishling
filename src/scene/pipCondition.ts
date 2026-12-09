@@ -15,7 +15,8 @@ export type PipCondition = {
 export type SceneCameraMode = 'yard' | 'pip';
 
 /** 'egg' during setup (nothing hatched yet); 'pet' once Pip is out. */
-export type ScenePhase = 'egg' | 'pet';
+/** egg: before hatching (setup); pet: alive; memorial: a headstone where the pet was. */
+export type ScenePhase = 'egg' | 'pet' | 'memorial';
 
 export const HEALTHY_CONDITION: PipCondition = { hunger: 0, isDead: false };
 

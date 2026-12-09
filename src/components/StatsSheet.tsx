@@ -21,7 +21,7 @@ export function StatsSheet({ peek, details }: StatsSheetProps) {
   const [expanded, setExpanded] = useState(false);
   const [translateY] = useState(() => new Animated.Value(1000));
 
-  const collapsedOffset = Math.max(0, sheetHeight - (peekBottom + insets.bottom + 10));
+  const collapsedOffset = Math.max(0, sheetHeight - (peekBottom + insets.bottom));
   const snapTo = (nextExpanded: boolean) => {
     setExpanded(nextExpanded);
     Animated.spring(translateY, {
@@ -59,6 +59,12 @@ export function StatsSheet({ peek, details }: StatsSheetProps) {
     setPeekBottom(y + height);
   };
 
+  const detailsOpacity = translateY.interpolate({
+    inputRange: [0, Math.max(1, collapsedOffset)],
+    outputRange: [1, 0],
+    extrapolate: 'clamp',
+  });
+
   return (
     <Animated.View
       style={[styles.sheet, { paddingBottom: insets.bottom + 10, transform: [{ translateY }] }]}
@@ -76,7 +82,12 @@ export function StatsSheet({ peek, details }: StatsSheetProps) {
           {peek}
         </View>
       </View>
-      <View style={styles.section}>{details}</View>
+      {/* Details fade in as the sheet rises, so nothing half-shows under the peek. */}
+      <Animated.View
+        style={[styles.section, { opacity: detailsOpacity }]}
+        pointerEvents={expanded ? 'auto' : 'none'}>
+        {details}
+      </Animated.View>
     </Animated.View>
   );
 }
