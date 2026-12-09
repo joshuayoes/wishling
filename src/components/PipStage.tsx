@@ -1,6 +1,7 @@
 import { LogBox, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import type { PipLook } from '@/domain/traits';
 import type { SceneCondition } from '@/domain/wishling';
 import type { SceneCameraMode, ScenePhase } from '@/scene/pipCondition';
 
@@ -17,6 +18,8 @@ export type PipStageProps = {
   phase?: ScenePhase;
   /** Carter's in-scene HUD. Off by default: the app draws its own name badge and stats. */
   showHud?: boolean;
+  /** Per-wish look from `lookForWish`. Omitted = Pip's default look. */
+  look?: PipLook;
   /** Spike instrumentation only. */
   onFps?: (framesPerSecond: number) => void;
 };
@@ -25,7 +28,7 @@ export type PipStageProps = {
  * The only API the app uses to show Pip. Today it renders the 3D backyard in a DOM
  * component; swap the body for a 2D diorama or a native renderer without touching callers.
  */
-export function PipStage({ condition, cameraMode, phase = 'pet', showHud = false, onFps }: PipStageProps) {
+export function PipStage({ condition, cameraMode, phase = 'pet', showHud = false, look, onFps }: PipStageProps) {
   const insets = useSafeAreaInsets();
   return (
     <View style={styles.stage}>
@@ -37,6 +40,7 @@ export function PipStage({ condition, cameraMode, phase = 'pet', showHud = false
         showHud={showHud}
         safeTop={insets.top}
         safeBottom={insets.bottom}
+        look={look}
         onFps={onFps ? async (framesPerSecond: number) => onFps(framesPerSecond) : undefined}
         dom={{
           style: styles.webView,

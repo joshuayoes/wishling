@@ -11,7 +11,7 @@ import { wishUsesSteps } from '@/domain/permissions';
 import { createSimulatedStepSource, DAILY_STEP_GOAL } from '@/domain/steps';
 import { createDemoStepScript, stepProgress } from '@/domain/stepSync';
 import { startOfLocalDay } from '@/domain/time';
-import { traitsForWish } from '@/domain/traits';
+import { lookForWish, traitsForWish } from '@/domain/traits';
 import { deriveWishlingVitals, hungerToSceneCondition } from '@/domain/vitals';
 import { describeWish } from '@/domain/wish';
 import type { LifeState, TodayStatus, WishIntent } from '@/domain/wishling';
@@ -125,6 +125,7 @@ export default function PetScreen() {
   if (!wishling || !vitals || wishling.id !== id) return <Redirect href="/" />;
 
   const traits = traitsForWish(wishling.wish);
+  const look = lookForWish(wishling.wish);
   const usesSteps = wishUsesSteps(wishling.wish);
   const isStopWish = wishling.wish.intent === 'stop';
   const dayNumber = Math.floor(vitals.ageDays) + 1;
@@ -285,6 +286,7 @@ export default function PetScreen() {
         condition={hungerToSceneCondition(vitals)}
         cameraMode={cameraMode}
         phase={isDead ? 'memorial' : 'pet'}
+        look={look}
         onFps={yardReady ? undefined : () => setYardReady(true)}
       />
 
