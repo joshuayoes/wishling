@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Animated, StyleSheet, Text, TextInput } from 'react-native';
 
 import { Button, palette, SetupScaffold } from '@/components/ui';
+import { describeWish } from '@/domain/wish';
 import { useSetupDraftStore } from '@/state/setupDraft';
 import { useWishlingStore } from '@/state/wishling';
 
@@ -40,7 +41,7 @@ export default function NameScreen() {
     <SetupScaffold
       step={3}
       title="Name your egg"
-      subtitle={`It hatches from your wish to ${intent} ${goal.trim()}.`}
+      subtitle={`It hatches from your wish: “I wish I would ${describeWish({ intent, goal })}.”`}
       footer={<Button label={hatching ? 'Hatching…' : 'Hatch'} disabled={!canHatch} onPress={hatch} testID="name-hatch" />}>
       <Animated.Text style={[styles.egg, { transform: [{ rotate }] }]}>🥚</Animated.Text>
       <TextInput

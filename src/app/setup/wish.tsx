@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Button, palette, SetupScaffold } from '@/components/ui';
+import { describeWish } from '@/domain/wish';
 import type { WishIntent } from '@/domain/wishling';
 import { useSetupDraftStore } from '@/state/setupDraft';
 
@@ -52,7 +53,7 @@ export default function WishScreen() {
         testID="wish-goal"
       />
       <Text style={styles.preview}>
-        “I wish I would {intent} {goal.trim() || '…'}.”
+        “I wish I would {describeWish({ intent, goal })}.”
       </Text>
     </SetupScaffold>
   );

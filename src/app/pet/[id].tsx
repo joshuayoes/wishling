@@ -8,8 +8,9 @@ import { PipStage } from '@/components/PipStage';
 import { Button, palette } from '@/components/ui';
 import { createSimulatedStepSource } from '@/domain/steps';
 import { createDemoStepScript, stepProgress } from '@/domain/stepSync';
-import { isSameLocalDay } from '@/domain/time';
+import { isSameLocalDay, startOfLocalDay } from '@/domain/time';
 import { deriveWishlingVitals, hasNewlyDied, hungerToSceneCondition } from '@/domain/vitals';
+import { describeWish } from '@/domain/wish';
 import type { LifeState } from '@/domain/wishling';
 import { useSimulatedNow } from '@/hooks/use-simulated-now';
 import { useTodaySteps } from '@/hooks/use-today-steps';
@@ -51,7 +52,11 @@ export default function PetScreen() {
 
   const vitals = wishling ? deriveWishlingVitals(wishling, simulatedNow) : null;
   const fedToday = wishling?.checkIns.some((entry) => isSameLocalDay(entry.at, simulatedNow)) ?? false;
-  const progress = stepProgress(todaySteps);
+  // Only trust a step count tagged for the simulated day on screen: right after a skip the
+  // previous day's count is still in state, and feeding from it would feed the wrong day.
+  const stepsAreForToday = todaySteps !== null && todaySteps.dayStartMs === startOfLocalDay(simulatedNow);
+  const stepCountToday = stepsAreForToday ? todaySteps.steps : 0;
+  const progress = stepProgress(stepCountToday);
 
   function celebrate(message: string) {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -70,12 +75,12 @@ export default function PetScreen() {
   }, [wishling, vitals, markDead]);
 
   // Auto check-in once today's steps reach the goal (pedometer live, or the demo script).
-  const goalMet = progress.metGoal;
+  const goalMet = stepsAreForToday && progress.metGoal;
   const isDead = vitals?.lifeState === 'dead';
   useEffect(() => {
     if (!goalMet || fedToday || isDead) return;
-    checkIn('steps', { stepCount: todaySteps });
-    const timer = setTimeout(() => celebrate(`${todaySteps.toLocaleString()} steps — fed!`), 0);
+    checkIn('steps', { stepCount: stepCountToday });
+    const timer = setTimeout(() => celebrate(`${stepCountToday.toLocaleString()} steps — fed!`), 0);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fire once per goal crossing, not per step
   }, [goalMet, fedToday, isDead]);
@@ -111,7 +116,7 @@ export default function PetScreen() {
         <View style={styles.header}>
           <Text style={styles.name}>{wishling.name}</Text>
           <Text style={styles.wish} numberOfLines={2}>
-            Wish: {wishling.wish.intent} {wishling.wish.goal}
+            I wish I would {describeWish(wishling.wish)}
           </Text>
         </View>
 
