@@ -10,7 +10,8 @@
     "ios": {
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "dev.challenge.resolutiontamagotchis",
-      "supportsTablet": false
+      "supportsTablet": false,
+      "appleTeamId": "L7YNDPLSEB"
     },
     "android": {
       "adaptiveIcon": {

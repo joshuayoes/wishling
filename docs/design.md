@@ -9,8 +9,17 @@ Each New Year's resolution is a pet. You feed it by checking in on the resolutio
 ## 1. Decisions
 
 ### 1.1 Runtime & conventions
-- **Development build (`expo-dev-client`) on a physical iPhone**, mirrored to the stage screen. iOS Simulator is the backup. Android is not demoed.
+- **Development build (`expo-dev-client`) running in the iOS Simulator.** That's where we develop and demo, and it's what we share with Carter. Android is not demoed.
+  - Local: `LANG=en_US.UTF-8 npx expo run:ios`. Without the UTF-8 locale, CocoaPods fails with an encoding error on this machine.
+  - Sharing: `eas build --profile development-simulator --platform ios` produces a simulator `.app` that Carter installs with Expo Orbit. Then Carter only needs to `npx expo start` the JS (or open an EAS Update link) to see progress.
+  - Physical iPhone (personal team `L7YNDPLSEB` in `app.json`) is optional and only for feeling haptics.
+- **Simulator consequences:**
+  - **Haptics can't be felt.** Every haptic beat also needs a visual cue (screen shake, flash, pulse).
+  - **There's no camera.** The 📷 check-in uses `expo-image-picker`'s library picker on the simulator. Seed the library with `xcrun simctl addmedia booted <photos>`.
+  - **The on-device eulogy runs only if the host Mac has Apple Intelligence enabled.** Otherwise the template fallback runs.
+  - Local notifications work in the simulator.
 - **Every native module is installed in step 1**, so the rest of the build is JS-only Fast Refresh, with no rebuilds on stage.
+- On-device AI package: **`expo-ai` 0.3.0** (Expo's own, from the `expo/expo` repo; experimental private preview; pinned exactly). Use `generateAsync(prompt, { instructions, deadline })`. It needs iOS 26+ at runtime.
 - TypeScript `strict`. Descriptive type names (no single-letter generics). `Array<Type>`, never `Type[]`.
 
 ### 1.2 Data model: store facts, derive everything
@@ -140,7 +149,7 @@ The current scene is **derived**:
 Audio: `expo-audio`, with a short organ sting bundled in, played with `playsInSilentMode: true`. The sequence works without sound.
 
 ### 1.8 On-device AI: eulogy only
-- **Engine:** Apple Foundation Models (iOS 26+, Apple Intelligence devices) through a native module. Candidates are `@react-native-ai/apple`, or an Expo-maintained module if the current SDK ships one. **Verify at scaffold (step 1).**
+- **Engine:** Apple Foundation Models through **`expo-ai`** (chosen at scaffold; see §1.1). The call is `generateAsync(prompt, { instructions, deadline: 8000 })`, and the code checks availability before calling.
 - **Prompt inputs:** name, resolution, days lived, times fed, longest streak, last check-in note. The ask: a 4-sentence eulogy, warm and funny, roasting gently.
 - **Pre-warm:** generate when the pet enters **dying** and cache the result in `pet.eulogy`. The funeral never waits on the model.
 - **Fallback:** `composeTemplateEulogy(pet)`, deterministic fill-in-the-blanks built from the same stats. It's used if the model is unavailable, errors, or takes more than 8 s.
@@ -258,8 +267,8 @@ python3 ~/.claude/skills/image-gen/scripts/generate.py \
 ## 5. Open risks
 | Risk | Impact | Mitigation |
 |---|---|---|
-| Dev build / signing fails at minute 0 | Blocks everything | Do a full rehearsal build pre-stream; simulator backup |
-| Apple Foundation Models module doesn't work with the current SDK, or the device lacks Apple Intelligence | No AI eulogy | Verify in step 1; template fallback is always built first (step 5); force-template toggle |
+| Simulator dev build fails at minute 0 (CocoaPods / Xcode) | Blocks everything | Rehearsal build done pre-stream; export `LANG=en_US.UTF-8`; keep a prebuilt EAS simulator `.app` |
+| `expo-ai` is an experimental preview, or the host Mac lacks Apple Intelligence | No AI eulogy | Verify in step 1; template fallback is always built first (step 5); force-template toggle |
 | Plates and pet don't composite convincingly (lighting, scale) | Scenes look pasted-on | Prototype Welcome Home first; code-drawn contact shadow; tune `petAnchor` per scene |
 | Style drift across generated assets | Pet looks like different creatures | Single style preamble + reference image; one re-roll pass per set, then accept |
 | Fast-forward overshoots and kills the wrong pet | Broken story | Auto-pause at dying; scripted sequence auto-feeds non-victims; Reset button |
