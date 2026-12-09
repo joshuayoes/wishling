@@ -1,5 +1,5 @@
 {
-  "name": "resolution-tamagotchis",
+  "name": "wishling",
   "version": "1.0.0",
   "main": "expo-router/entry",
   "dependencies": {
@@ -20,6 +20,7 @@
     "expo-linking": "~58.0.17",
     "expo-notifications": "~58.1.11",
     "expo-router": "~58.0.35",
+    "expo-sensors": "~58.0.5",
     "expo-splash-screen": "~58.0.15",
     "expo-sqlite": "~58.0.18",
     "expo-status-bar": "~58.0.6",

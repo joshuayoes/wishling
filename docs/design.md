@@ -11,8 +11,10 @@ Each New Year's resolution is a pet. You feed it by checking in on the resolutio
 ### 1.1 Runtime & conventions
 - **Development build (`expo-dev-client`) running in the iOS Simulator.** That's where we develop and demo, and it's what we share with Carter. Android is not demoed.
   - Local: `LANG=en_US.UTF-8 npx expo run:ios`. Without the UTF-8 locale, CocoaPods fails with an encoding error on this machine.
-  - Sharing: `eas build --profile development-simulator --platform ios` produces a simulator `.app` that Carter installs with Expo Orbit. Then Carter only needs to `npx expo start` the JS (or open an EAS Update link) to see progress.
-  - Physical iPhone (personal team `L7YNDPLSEB` in `app.json`) is optional and only for feeling haptics.
+  - EAS project: **`@web-dev-challenge-3/wishling`** (https://expo.dev/accounts/web-dev-challenge-3/projects/wishling). Bundle ID **`com.joshuayoes.wishling`**.
+  - **Cloud checkpoints for Carter:** `eas build -p ios --profile preview-simulator` (a simulator build with the JS bundled, no Metro needed), then `eas simulator -p ios --build-id <id> --public-link`. Carter plays in a browser.
+  - `development-simulator` is still there for a dev-client `.app` (Expo Orbit + `npx expo start`).
+  - Physical iPhone is optional and only for feeling haptics. Signing uses Josh's **personal Apple team `S5R9FYJUW9`** (`ios.appleTeamId`). Never the Infinite Red team.
 - **Simulator consequences:**
   - **Haptics can't be felt.** Every haptic beat also needs a visual cue (screen shake, flash, pulse).
   - **There's no camera.** The 📷 check-in uses `expo-image-picker`'s library picker on the simulator. Seed the library with `xcrun simctl addmedia booted <photos>`.

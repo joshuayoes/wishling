@@ -1,17 +1,17 @@
 {
   "expo": {
-    "name": "Resolution Tamagotchis",
-    "slug": "resolution-tamagotchis",
+    "name": "Wishling",
+    "slug": "wishling",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "resolutiontamagotchis",
+    "scheme": "wishling",
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon",
-      "bundleIdentifier": "dev.challenge.resolutiontamagotchis",
+      "bundleIdentifier": "com.joshuayoes.wishling",
       "supportsTablet": false,
-      "appleTeamId": "L7YNDPLSEB"
+      "appleTeamId": "S5R9FYJUW9"
     },
     "android": {
       "adaptiveIcon": {
@@ -21,7 +21,7 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "dev.challenge.resolutiontamagotchis"
+      "package": "com.joshuayoes.wishling"
     },
     "web": {
       "output": "server",
@@ -47,11 +47,23 @@
           "photosPermission": "Pick a proof-of-life photo to feed your pet."
         }
       ],
-      "expo-asset"
+      "expo-asset",
+      [
+        "expo-sensors",
+        {
+          "motionPermission": "Wishling counts your steps to feed your pet."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "owner": "web-dev-challenge-3",
+    "extra": {
+      "eas": {
+        "projectId": "015d5b52-d83a-4b7b-8a51-5c218f95e767"
+      }
     }
   }
 }
