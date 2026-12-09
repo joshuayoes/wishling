@@ -57,7 +57,7 @@ export default function Spike3dScreen() {
 
   return (
     <View style={styles.screen}>
-      <PipStage condition={condition} cameraMode={cameraMode} onFps={setFramesPerSecond} />
+      <PipStage condition={condition} cameraMode={cameraMode} onFps={setFramesPerSecond} showHud />
       <View style={[styles.panel, { paddingBottom: insets.bottom + 72 }]} pointerEvents="box-none">
         <Text style={styles.readout}>
           {activeLabel} · {framesPerSecond ?? '—'} fps · camera: {cameraMode}

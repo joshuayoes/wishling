@@ -4,12 +4,14 @@ import { useEffect, useRef } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { PipSceneView } from '@/components/PipSceneView';
-import type { PipCondition, SceneCameraMode } from '@/scene/pipCondition';
+import type { PipCondition, SceneCameraMode, ScenePhase } from '@/scene/pipCondition';
 
 type PipStageDomProps = {
   hunger: number;
   isDead: boolean;
   cameraMode: SceneCameraMode;
+  phase: ScenePhase;
+  showHud: boolean;
   /** Native safe-area insets; the WebView can't read them itself. */
   safeTop: number;
   safeBottom: number;
@@ -28,6 +30,8 @@ export default function PipStageDom({
   hunger,
   isDead,
   cameraMode,
+  phase,
+  showHud,
   safeTop,
   safeBottom,
   onFps,
@@ -43,7 +47,13 @@ export default function PipStageDom({
         insets: { top: safeTop, bottom: safeBottom, left: 0, right: 0 },
       }}>
       <div style={{ position: 'fixed', inset: 0, overflow: 'hidden', background: '#7fb7ff' }}>
-        <PipSceneView conditionRef={conditionRef} cameraMode={cameraMode} onFps={onFps} />
+        <PipSceneView
+          conditionRef={conditionRef}
+          cameraMode={cameraMode}
+          onFps={onFps}
+          phase={phase}
+          showHud={showHud}
+        />
       </div>
     </SafeAreaProvider>
   );

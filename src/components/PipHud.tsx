@@ -43,9 +43,17 @@ function PipPortrait() {
 /**
  * Green smiling mood badge icon sitting beside Pip's happiness bar.
  */
-function SmileyBadge() {
+/** Mood colours: green when happy, amber when hungry, grey when fading or gone. */
+function moodColors(happiness: number): { fill: string; border: string } {
+  if (happiness >= 0.6) return { fill: '#76cc44', border: '#4c9628' };
+  if (happiness >= 0.25) return { fill: '#e3b341', border: '#a97f1f' };
+  return { fill: '#a3a8ad', border: '#6f757a' };
+}
+
+function SmileyBadge({ happiness }: { happiness: number }) {
+  const colors = moodColors(happiness);
   return (
-    <View style={styles.smileyOuter}>
+    <View style={[styles.smileyOuter, { backgroundColor: colors.fill, borderColor: colors.border }]}>
       <View style={styles.smileyEyes}>
         <View style={styles.smileyEye} />
         <View style={styles.smileyEye} />
@@ -75,7 +83,7 @@ export function PipHud({ hud, hasRotated, onResetCamera }: PipHudProps) {
               </Text>
             </View>
             <View style={styles.meterRow}>
-              <SmileyBadge />
+              <SmileyBadge happiness={hud.happiness} />
               <View style={styles.barTrack}>
                 <View style={[styles.barFill, { width: `${fillPercent}%` }]} />
                 <View style={styles.barGloss} />

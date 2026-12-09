@@ -2,7 +2,7 @@ import { LogBox, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { SceneCondition } from '@/domain/wishling';
-import type { SceneCameraMode } from '@/scene/pipCondition';
+import type { SceneCameraMode, ScenePhase } from '@/scene/pipCondition';
 
 import PipStageDom from './PipStageDom';
 
@@ -13,6 +13,10 @@ LogBox.ignoreLogs(["Unable to find the 'DomWebView' view"]);
 export type PipStageProps = {
   condition: SceneCondition;
   cameraMode: SceneCameraMode;
+  /** 'egg' during setup; defaults to 'pet'. */
+  phase?: ScenePhase;
+  /** Carter's in-scene HUD. Off by default: the app draws its own name badge and stats. */
+  showHud?: boolean;
   /** Spike instrumentation only. */
   onFps?: (framesPerSecond: number) => void;
 };
@@ -21,7 +25,7 @@ export type PipStageProps = {
  * The only API the app uses to show Pip. Today it renders the 3D backyard in a DOM
  * component; swap the body for a 2D diorama or a native renderer without touching callers.
  */
-export function PipStage({ condition, cameraMode, onFps }: PipStageProps) {
+export function PipStage({ condition, cameraMode, phase = 'pet', showHud = false, onFps }: PipStageProps) {
   const insets = useSafeAreaInsets();
   return (
     <View style={styles.stage}>
@@ -29,6 +33,8 @@ export function PipStage({ condition, cameraMode, onFps }: PipStageProps) {
         hunger={condition.hunger}
         isDead={condition.isDead}
         cameraMode={cameraMode}
+        phase={phase}
+        showHud={showHud}
         safeTop={insets.top}
         safeBottom={insets.bottom}
         onFps={onFps ? async (framesPerSecond: number) => onFps(framesPerSecond) : undefined}

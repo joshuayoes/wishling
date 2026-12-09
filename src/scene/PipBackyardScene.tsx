@@ -2,13 +2,14 @@ import { type MutableRefObject, useRef } from 'react';
 import * as THREE from 'three';
 
 import { CameraRig } from './CameraRig';
+import { EggEntity } from './entities/EggEntity';
 import { createInitialBallState } from './entities/pipAI';
 import { PipEntity, type PipHudSnapshot } from './entities/PipEntity';
 import { CottageHouse } from './environment/CottageHouse';
 import { SkyAndMeadow } from './environment/SkyAndMeadow';
 import { YardProps } from './environment/YardProps';
 import { type OrbitControllerState } from './orbitState';
-import { FpsProbe, type PipCondition, type SceneCameraMode } from './pipCondition';
+import { FpsProbe, type PipCondition, type SceneCameraMode, type ScenePhase } from './pipCondition';
 
 interface PipBackyardSceneProps {
   orbitRef: MutableRefObject<OrbitControllerState>;
@@ -16,6 +17,8 @@ interface PipBackyardSceneProps {
   conditionRef?: MutableRefObject<PipCondition>;
   cameraMode?: SceneCameraMode;
   onFps?: (framesPerSecond: number) => void;
+  /** 'egg' shows the unhatched egg instead of Pip (setup flow). */
+  phase?: ScenePhase;
 }
 
 export function PipBackyardScene({
@@ -24,6 +27,7 @@ export function PipBackyardScene({
   conditionRef,
   cameraMode,
   onFps,
+  phase = 'pet',
 }: PipBackyardSceneProps) {
   const ballStateRef = useRef(createInitialBallState());
   const isSproutWateredRef = useRef(false);
@@ -66,14 +70,18 @@ export function PipBackyardScene({
       <CottageHouse />
       <YardProps ballStateRef={ballStateRef} isSproutWateredRef={isSproutWateredRef} />
 
-      {/* Pip — independent animated wandering pet entity */}
-      <PipEntity
-        ballStateRef={ballStateRef}
-        isSproutWateredRef={isSproutWateredRef}
-        onHudUpdate={onHudUpdate}
-        conditionRef={conditionRef}
-        focusRef={pipFocusRef}
-      />
+      {/* Pip — independent animated wandering pet entity (or its egg, before hatching) */}
+      {phase === 'egg' ? (
+        <EggEntity focusRef={pipFocusRef} />
+      ) : (
+        <PipEntity
+          ballStateRef={ballStateRef}
+          isSproutWateredRef={isSproutWateredRef}
+          onHudUpdate={onHudUpdate}
+          conditionRef={conditionRef}
+          focusRef={pipFocusRef}
+        />
+      )}
     </>
   );
 }

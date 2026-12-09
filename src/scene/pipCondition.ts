@@ -14,6 +14,9 @@ export type PipCondition = {
 
 export type SceneCameraMode = 'yard' | 'pip';
 
+/** 'egg' during setup (nothing hatched yet); 'pet' once Pip is out. */
+export type ScenePhase = 'egg' | 'pet';
+
 export const HEALTHY_CONDITION: PipCondition = { hunger: 0, isDead: false };
 
 /** Grey-blue multiplier applied to Pip's vertex colours as hunger rises. */

@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 
 import { type PipHudSnapshot } from '@/scene/entities/PipEntity';
-import { type PipCondition, type SceneCameraMode } from '@/scene/pipCondition';
+import { type PipCondition, type SceneCameraMode, type ScenePhase } from '@/scene/pipCondition';
 import {
   createInitialOrbitState,
   DEFAULT_ORBIT,
@@ -40,9 +40,12 @@ type PipSceneViewProps = {
   conditionRef?: MutableRefObject<PipCondition>;
   cameraMode?: SceneCameraMode;
   onFps?: (framesPerSecond: number) => void;
+  phase?: ScenePhase;
+  /** Carter's in-scene HUD (name card, mood bar, drag hint). The app draws its own, so it hides this. */
+  showHud?: boolean;
 };
 
-export function PipSceneView({ conditionRef, cameraMode, onFps }: PipSceneViewProps = {}) {
+export function PipSceneView({ conditionRef, cameraMode, onFps, phase, showHud = true }: PipSceneViewProps = {}) {
   // Idiomatic React 19 SSR-safe client hydration check (avoids WebGL mounting during Expo web SSR)
   const isClient = useSyncExternalStore(
     subscribeNoop,
@@ -219,6 +222,7 @@ export function PipSceneView({ conditionRef, cameraMode, onFps }: PipSceneViewPr
         conditionRef={conditionRef}
         cameraMode={cameraMode}
         onFps={onFps}
+        phase={phase}
       />
     </Canvas>
   ) : (
@@ -256,7 +260,7 @@ export function PipSceneView({ conditionRef, cameraMode, onFps }: PipSceneViewPr
         </View>
       )}
 
-      <PipHud hud={hud} hasRotated={hasRotated} onResetCamera={handleResetCamera} />
+      {showHud && <PipHud hud={hud} hasRotated={hasRotated} onResetCamera={handleResetCamera} />}
     </View>
   );
 }

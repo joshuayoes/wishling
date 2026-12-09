@@ -1,17 +1,16 @@
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { Button, palette, SetupScaffold } from '@/components/ui';
-import { describeWish } from '@/domain/wish';
+import { Button, palette, SetupCard } from '@/components/ui';
 import type { WishIntent } from '@/domain/wishling';
 import { useSetupDraftStore } from '@/state/setupDraft';
 
 const INTENTS: Array<{ value: WishIntent; label: string }> = [
-  { value: 'start', label: 'Start' },
-  { value: 'stop', label: 'Stop' },
+  { value: 'start', label: 'Start doing' },
+  { value: 'stop', label: 'Stop doing' },
 ];
 
-/** Step 1: what do you wish you did (or didn't)? */
+/** Step 1 (mockup 01): plant a wish — start or stop doing something. */
 export default function WishScreen() {
   const intent = useSetupDraftStore((state) => state.intent);
   const goal = useSetupDraftStore((state) => state.goal);
@@ -20,13 +19,14 @@ export default function WishScreen() {
   const canContinue = goal.trim().length > 0;
 
   return (
-    <SetupScaffold
+    <SetupCard
       step={1}
-      title="Make a wish"
-      subtitle="A little creature will hatch from it. Keep your wish and it thrives."
-      footer={<Button label="Next" disabled={!canContinue} onPress={() => router.push('/setup/connect')} testID="wish-next" />}>
-      <Text style={styles.label}>I wish I would…</Text>
-      <View style={styles.segmented} accessibilityRole="radiogroup">
+      title="Plant a wish"
+      subtitle="What would you like to change?"
+      footer={
+        <Button label="Continue" disabled={!canContinue} onPress={() => router.push('/setup/connect')} testID="wish-next" />
+      }>
+      <View style={styles.choices} accessibilityRole="radiogroup">
         {INTENTS.map((option) => {
           const selected = option.value === intent;
           return (
@@ -35,45 +35,67 @@ export default function WishScreen() {
               accessibilityRole="radio"
               accessibilityState={{ selected }}
               onPress={() => setIntent(option.value)}
-              style={[styles.segment, selected && styles.segmentSelected]}>
-              <Text style={[styles.segmentLabel, selected && styles.segmentLabelSelected]}>{option.label}</Text>
+              style={[styles.choice, selected && styles.choiceSelected]}>
+              <View style={[styles.radio, selected && styles.radioSelected]}>
+                {selected && <Text style={styles.radioCheck}>✓</Text>}
+              </View>
+              <Text style={[styles.choiceLabel, selected && styles.choiceLabelSelected]}>{option.label}</Text>
             </Pressable>
           );
         })}
       </View>
+      <Text style={styles.label}>My resolution</Text>
       <TextInput
         value={goal}
         onChangeText={setGoal}
-        placeholder={intent === 'start' ? 'walk 10,000 steps a day' : 'doomscrolling after midnight'}
+        placeholder={intent === 'start' ? 'Walk 10,000 steps a day' : 'Doomscrolling after midnight'}
         placeholderTextColor={palette.grey}
         style={styles.input}
-        multiline
         returnKeyType="done"
         submitBehavior="blurAndSubmit"
         testID="wish-goal"
       />
-      <Text style={styles.preview}>
-        “I wish I would {describeWish({ intent, goal })}.”
-      </Text>
-    </SetupScaffold>
+    </SetupCard>
   );
 }
 
 const styles = StyleSheet.create({
-  label: { fontSize: 15, fontWeight: '600', color: palette.muted, textTransform: 'uppercase', letterSpacing: 1 },
-  segmented: { flexDirection: 'row', backgroundColor: palette.accentSoft, borderRadius: 14, padding: 4 },
-  segment: { flex: 1, paddingVertical: 12, borderRadius: 10, alignItems: 'center' },
-  segmentSelected: { backgroundColor: palette.card },
-  segmentLabel: { fontSize: 17, fontWeight: '600', color: palette.muted },
-  segmentLabelSelected: { color: palette.accent },
+  choices: { flexDirection: 'row', gap: 10 },
+  choice: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 13,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: palette.line,
+    backgroundColor: palette.card,
+  },
+  choiceSelected: { backgroundColor: palette.accent, borderColor: palette.accent },
+  radio: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderColor: palette.grey,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  radioSelected: { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' },
+  radioCheck: { color: palette.accent, fontSize: 14, fontWeight: '900' },
+  choiceLabel: { fontSize: 16, fontWeight: '600', color: palette.ink },
+  choiceLabelSelected: { color: '#FFFFFF' },
+  label: { fontSize: 15, fontWeight: '600', color: palette.ink, marginTop: 4 },
   input: {
     backgroundColor: palette.card,
-    borderRadius: 16,
-    padding: 16,
-    fontSize: 22,
-    fontWeight: '600',
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: palette.line,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    fontSize: 17,
     color: palette.ink,
-    minHeight: 96,
   },
-  preview: { fontSize: 17, fontStyle: 'italic', color: palette.muted },
 });
