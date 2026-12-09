@@ -32,18 +32,24 @@ export function stepProgress(steps: number, goal: number = DAILY_STEP_GOAL): Ste
 }
 
 /**
- * Demo / simulator steps ("Life Gets In The Way"): the first days hit the goal, then a busy
- * day falls short, then nothing. Index 0 is the hatch day.
+ * Demo / simulator steps ("Life Gets In The Way"). Nothing is scripted to hit the goal: on stage the
+ * goal is reached by the pantomimed walk, and every day after that falls short.
+ * Index 0 is the hatch day.
  */
-export const DEMO_DAILY_STEPS: Array<number> = [10_820, 11_450, 10_130, 4_210];
+export const DEMO_DAILY_STEPS: Array<number> = [];
+
+/** A believable short day (2,000–3,999 steps), deterministic per day so replays match. */
+export function demoShortfallSteps(dayIndex: number): number {
+  return 2_000 + ((Math.abs(dayIndex) * 1_237 + 412) % 2_000);
+}
 
 export function createDemoStepScript(createdAt: number): SimulatedStepScript {
-  return { originDayStartMs: startOfLocalDay(createdAt), dailySteps: DEMO_DAILY_STEPS, defaultSteps: 0 };
+  return { originDayStartMs: startOfLocalDay(createdAt), dailySteps: DEMO_DAILY_STEPS, defaultSteps: demoShortfallSteps };
 }
 
 /**
- * Backfills step feedings for every whole day that finished between `fromMs` and `toMs`
- * (e.g. after a time-skip). Days that missed the goal or were already fed are left alone.
+ * Backfills step records for every whole day that finished between `fromMs` and `toMs`
+ * (e.g. after a time-skip): short days become "violated", goal days are fed once.
  */
 export async function syncStepsBetween(
   wishling: Wishling,
