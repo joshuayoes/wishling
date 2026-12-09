@@ -4,35 +4,34 @@
     "slug": "wishling",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/images/wishling-icon.png",
     "scheme": "wishling",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon",
+      "icon": "./assets/images/wishling-icon.png",
       "bundleIdentifier": "com.joshuayoes.wishling",
       "supportsTablet": false,
       "appleTeamId": "S5R9FYJUW9"
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
-        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+        "backgroundColor": "#006467",
+        "foregroundImage": "./assets/images/wishling-adaptive.png",
+        "monochromeImage": "./assets/images/wishling-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.joshuayoes.wishling"
     },
     "web": {
       "output": "server",
-      "favicon": "./assets/images/favicon.png"
+      "favicon": "./assets/images/wishling-icon.png"
     },
     "plugins": [
       "expo-router",
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
+          "backgroundColor": "#5087f6",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
         }
