@@ -41,3 +41,6 @@ example
 # generated native folders
 /ios
 /android
+
+# EAS remote simulator session tokens
+.env.eas-simulator
