@@ -4,8 +4,8 @@ import { useState } from 'react';
 import { Text, TextInput } from 'react-native';
 
 import { Button, fieldLabelStyle, inputFocusedStyle, inputStyle, SetupCard } from '@/components/ui';
+import { wishUsesSteps } from '@/domain/permissions';
 import { traitsForWish } from '@/domain/traits';
-import { describeWish } from '@/domain/wish';
 import { useSetupDraftStore } from '@/state/setupDraft';
 import { useWishlingStore } from '@/state/wishling';
 import { colors } from '@/theme';
@@ -37,7 +37,7 @@ export default function NameScreen() {
     <SetupCard
       step={3}
       title={`Meet your ${traits.speciesTitle}`}
-      subtitle={`Your wish to ${describeWish({ intent, goal })} hatched a curious little explorer.`}
+      subtitle={`Your ${wishUsesSteps({ intent, goal }) ? 'walks' : 'wish'} grew a curious little explorer.`}
       footer={<Button label="Open the garden gate" disabled={!canOpen} onPress={openGate} testID="name-open-gate" />}>
       <Text style={fieldLabelStyle}>Wishling name</Text>
       <TextInput

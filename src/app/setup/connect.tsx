@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Button, SetupCard, Squishy } from '@/components/ui';
-import { colors, DISPLAY_MAX_FONT_SCALE, MIN_TAP_SIZE, radii, shadows, type } from '@/theme';
+import { colors, DISPLAY_MAX_FONT_SCALE, MIN_TAP_SIZE, radii, type } from '@/theme';
 import { type EvidenceSource, evidenceSourcesForWish } from '@/domain/permissions';
 import type { StepMode } from '@/domain/stepSync';
 import { describeWish } from '@/domain/wish';
@@ -16,10 +16,10 @@ type RowStatus = 'idle' | 'asking' | 'allowed' | 'unavailable' | 'denied' | 'soo
 type EvidenceCopy = { icon: string; title: string; body: string };
 
 const EVIDENCE_COPY: Record<EvidenceSource, EvidenceCopy> = {
-  motion: { icon: '🚶', title: 'Motion & steps', body: 'Count steps during walks.' },
+  motion: { icon: '👟', title: 'Motion & steps', body: 'Count steps during walks.' },
   location: { icon: '📍', title: 'Location', body: 'Recognize park visits while using the app.' },
   photo: { icon: '📷', title: 'Photos', body: 'Snap a photo as proof when you check in.' },
-  manual: { icon: '✋', title: 'Check in by hand', body: 'Tap your Wishling to say you did it.' },
+  manual: { icon: '👋', title: 'Check in by hand', body: 'Tap your Wishling to say you did it.' },
 };
 
 const STATUS_LABEL: Partial<Record<RowStatus, string>> = {
@@ -121,24 +121,24 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 14,
     backgroundColor: colors.surface,
-    borderRadius: radii.control + 2,
+    borderRadius: radii.choice + 2,
     borderWidth: 2,
     borderColor: colors.line,
     paddingVertical: 12,
-    paddingHorizontal: 12,
+    paddingLeft: 12,
+    paddingRight: 14,
   },
   icon: {
-    width: MIN_TAP_SIZE,
-    height: MIN_TAP_SIZE,
-    borderRadius: radii.tile,
+    width: 56,
+    height: 56,
+    borderRadius: radii.tile + 2,
     backgroundColor: colors.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
-    transform: [{ rotate: '-4deg' }],
   },
-  iconGlyph: { fontSize: 22 },
+  iconGlyph: { fontSize: 30, transform: [{ rotate: '-8deg' }] },
   rowText: { flex: 1, gap: 2 },
   rowTitle: { ...type.label, color: colors.ink },
   rowBody: { ...type.small, color: colors.inkMuted },
@@ -148,15 +148,12 @@ const styles = StyleSheet.create({
     borderRadius: radii.pill,
     borderWidth: 2,
     borderColor: colors.primary,
-    borderBottomWidth: 4,
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
-    ...shadows.soft,
-    shadowOpacity: 0.06,
+    backgroundColor: colors.surface,
   },
-  allowLabel: { ...type.chip, fontSize: 15, color: colors.primary },
-  status: { ...type.chip, color: colors.inkMuted },
+  allowLabel: { ...type.label, color: colors.primary },
+  status: { ...type.chip, fontSize: 15, color: colors.inkSoft },
   statusAllowed: { color: colors.primary },
 });
