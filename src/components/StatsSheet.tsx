@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { Animated, type LayoutChangeEvent, PanResponder, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -20,7 +20,6 @@ export function StatsSheet({ peek, details }: StatsSheetProps) {
   const [peekBottom, setPeekBottom] = useState(0);
   const [expanded, setExpanded] = useState(false);
   const [translateY] = useState(() => new Animated.Value(1000));
-  const dragStartRef = useRef(0);
 
   const collapsedOffset = Math.max(0, sheetHeight - (peekBottom + insets.bottom + 10));
   const snapTo = (nextExpanded: boolean) => {
@@ -32,36 +31,32 @@ export function StatsSheet({ peek, details }: StatsSheetProps) {
     }).start();
   };
 
+  // The sheet follows the finger from wherever it rests, then snaps open or closed.
+  const restingOffset = expanded ? 0 : collapsedOffset;
   const panResponder = PanResponder.create({
     onMoveShouldSetPanResponder: (_, gesture) => Math.abs(gesture.dy) > 6,
-    onPanResponderGrant: () => {
-      translateY.stopAnimation((value) => {
-        dragStartRef.current = value;
-      });
-    },
     onPanResponderMove: (_, gesture) => {
-      translateY.setValue(Math.min(collapsedOffset, Math.max(0, dragStartRef.current + gesture.dy)));
+      translateY.setValue(Math.min(collapsedOffset, Math.max(0, restingOffset + gesture.dy)));
     },
     onPanResponderRelease: (_, gesture) => {
       if (gesture.vy < -SNAP_VELOCITY) return snapTo(true);
       if (gesture.vy > SNAP_VELOCITY) return snapTo(false);
-      snapTo(dragStartRef.current + gesture.dy < collapsedOffset / 2);
+      snapTo(restingOffset + gesture.dy < collapsedOffset / 2);
     },
   });
 
+  // Re-rest the sheet whenever its measured size changes (both layouts land in any order).
+  useEffect(() => {
+    translateY.setValue(expanded ? 0 : collapsedOffset);
+  }, [translateY, expanded, collapsedOffset]);
+
   const onSheetLayout = (event: LayoutChangeEvent) => {
-    const height = event.nativeEvent.layout.height;
-    if (Math.abs(height - sheetHeight) < 1) return;
-    setSheetHeight(height);
-    translateY.setValue(expanded ? 0 : Math.max(0, height - (peekBottom + insets.bottom + 10)));
+    setSheetHeight(event.nativeEvent.layout.height);
   };
 
   const onPeekLayout = (event: LayoutChangeEvent) => {
     const { y, height } = event.nativeEvent.layout;
-    const bottom = y + height;
-    if (Math.abs(bottom - peekBottom) < 1) return;
-    setPeekBottom(bottom);
-    if (!expanded && sheetHeight > 0) translateY.setValue(Math.max(0, sheetHeight - (bottom + insets.bottom + 10)));
+    setPeekBottom(y + height);
   };
 
   return (

@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { Stack, usePathname } from 'expo-router';
+import { Slot, usePathname } from 'expo-router';
 import { useEffect } from 'react';
 import { LogBox, StyleSheet, useWindowDimensions, View } from 'react-native';
 
@@ -12,6 +12,7 @@ import type { SceneCondition } from '@/domain/wishling';
 LogBox.ignoreLogs(['No route named "setup/']);
 
 const HEALTHY: SceneCondition = { hunger: 0, isDead: false };
+
 
 /**
  * One live 3D yard behind all three setup cards, so the WebView loads once and the egg
@@ -31,13 +32,8 @@ export default function SetupLayout() {
       <View style={[styles.stage, { height: height * 0.62 }]}>
         <PipStage condition={HEALTHY} cameraMode="pip" phase={hatched ? 'pet' : 'egg'} />
       </View>
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          animation: 'fade',
-          contentStyle: { backgroundColor: 'transparent' },
-        }}
-      />
+      {/* Slot, not a native stack: native screens paint an opaque background over the yard. */}
+      <Slot />
     </View>
   );
 }

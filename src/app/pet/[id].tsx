@@ -10,14 +10,13 @@ import { Button, palette, titleFont } from '@/components/ui';
 import { wishUsesSteps } from '@/domain/permissions';
 import { createSimulatedStepSource, DAILY_STEP_GOAL } from '@/domain/steps';
 import { createDemoStepScript, stepProgress } from '@/domain/stepSync';
-import { isSameLocalDay, startOfLocalDay } from '@/domain/time';
+import { startOfLocalDay } from '@/domain/time';
 import { traitsForWish } from '@/domain/traits';
-import { hasNewlyDied, hungerToSceneCondition } from '@/domain/vitals';
+import { deriveWishlingVitals, hasNewlyDied, hungerToSceneCondition } from '@/domain/vitals';
 import { describeWish } from '@/domain/wish';
-import type { LifeState, WishIntent } from '@/domain/wishling';
+import type { LifeState, TodayStatus, WishIntent } from '@/domain/wishling';
 import { useSimulatedNow } from '@/hooks/use-simulated-now';
 import { useTodaySteps } from '@/hooks/use-today-steps';
-import { deriveContractVitals, type TodayStatus, useContractActions, useShimSlips } from '@/shims/health-contract';
 import { getSimulatedNow, useClockStore } from '@/state/clock';
 import { useWishlingStore } from '@/state/wishling';
 
@@ -61,8 +60,8 @@ export default function PetScreen() {
   const markDead = useWishlingStore((state) => state.markDead);
   const syncSteps = useWishlingStore((state) => state.syncSteps);
   const skipDays = useClockStore((state) => state.skipDays);
-  const { reportSlip, recordDailySteps } = useContractActions();
-  const slipRevision = useShimSlips();
+  const reportSlip = useWishlingStore((state) => state.reportSlip);
+  const recordDailySteps = useWishlingStore((state) => state.recordDailySteps);
   const simulatedNow = useSimulatedNow();
   const todaySteps = useTodaySteps(stepMode, wishling?.createdAt ?? null, simulatedNow);
   const [cameraMode, setCameraMode] = useState<'yard' | 'pip'>('yard');
@@ -73,20 +72,19 @@ export default function PetScreen() {
   const [stepsPulse] = useState(() => new Animated.Value(1));
   const pantomimeTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const vitals = wishling ? deriveContractVitals(wishling, simulatedNow, slipRevision) : null;
+  const vitals = wishling ? deriveWishlingVitals(wishling, simulatedNow) : null;
   const todayStart = startOfLocalDay(simulatedNow);
-  const fedToday = wishling?.checkIns.some((entry) => isSameLocalDay(entry.at, simulatedNow)) ?? false;
-  const stepsCheckInToday = wishling?.checkIns.find(
-    (entry) => entry.source === 'steps' && isSameLocalDay(entry.at, simulatedNow)
-  );
+  // "Fed today" comes from the ledger: a slip is a check-in too, but it never feeds.
+  const fedToday = vitals?.todayStatus === 'fulfilled';
+  const recordedStepsToday = wishling?.dailySteps?.find((record) => record.dayStartMs === todayStart)?.steps ?? 0;
 
-  // Steps shown for today: a pantomimed walk wins; then a real pedometer count; then a
-  // step feeding already recorded today. Demo mode never auto-feeds today from the script:
-  // on stage, today's 10k is walked live (long-press). Past days still backfill on skip.
-  const pedometerStepsToday =
-    stepMode === 'pedometer' && todaySteps !== null && todaySteps.dayStartMs === todayStart ? todaySteps.steps : 0;
+  // Steps shown for today: the highest of a pantomimed walk, the live count (pedometer, or
+  // the demo script's short day), and what's already recorded. On stage, today's 10k is
+  // walked live with a long-press; past days still backfill from the script on skip.
+  const liveStepsToday = todaySteps !== null && todaySteps.dayStartMs === todayStart ? todaySteps.steps : 0;
   const pantomimeStepsToday = pantomime?.dayStartMs === todayStart ? pantomime.steps : 0;
-  const stepCountToday = Math.max(pantomimeStepsToday, pedometerStepsToday, stepsCheckInToday?.stepCount ?? 0);
+  const stepCountToday = Math.max(pantomimeStepsToday, liveStepsToday, recordedStepsToday);
+  const pedometerStepsToday = stepMode === 'pedometer' ? liveStepsToday : 0;
   const progress = stepProgress(stepCountToday);
   const isDead = vitals?.lifeState === 'dead';
 
