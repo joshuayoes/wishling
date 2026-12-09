@@ -50,7 +50,6 @@ type PipSceneViewProps = {
   showHud?: boolean;
   /**
    * Per-wish look (body hue, leaf colour, spots, size, tilt), from `lookForWish`.
-   * Not consumed yet: see the TODO(look) where `PipBackyardScene` is rendered.
    */
   look?: PipLook;
 };
@@ -62,6 +61,7 @@ export function PipSceneView({
   phase,
   showHud = true,
   onHaptic,
+  look,
 }: PipSceneViewProps = {}) {
   // Idiomatic React 19 SSR-safe client hydration check (avoids WebGL mounting during Expo web SSR)
   const isClient = useSyncExternalStore(
@@ -236,18 +236,13 @@ export function PipSceneView({
     <Canvas
       camera={{ fov: 42, near: 0.1, far: 100, position: [0.8, 6.2, 11.4] }}
       style={styles.canvas}>
-      {/*
-        TODO(look): pass the `look` prop (PipSceneViewProps.look) into PipBackyardScene → PipEntity
-        and apply it there: tint the body to look.bodyHue, the ears/leaf to look.leafColor, add
-        look.spotCount freckles in look.spotColor, scale by look.sizeScale, tilt by look.tilt.
-        Left undone so this pass doesn't touch src/scene/** while yard play is being ported.
-      */}
       <PipBackyardScene
         orbitRef={orbitRef}
         onHudUpdate={handleHudUpdate}
         conditionRef={conditionRef}
         cameraMode={cameraMode}
         onFps={onFps}
+        look={look}
         phase={phase}
         onHaptic={onHaptic}
       />

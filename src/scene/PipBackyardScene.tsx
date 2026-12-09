@@ -9,6 +9,8 @@ import { PipEntity, type PipHudSnapshot } from './entities/PipEntity';
 import { TombstoneEntity } from './entities/TombstoneEntity';
 import { CottageHouse } from './environment/CottageHouse';
 import { SkyAndMeadow } from './environment/SkyAndMeadow';
+import { type PipLook } from '@/domain/traits';
+
 import { YardProps } from './environment/YardProps';
 import { type OrbitControllerState } from './orbitState';
 import { FpsProbe, type PipCondition, type SceneCameraMode, type ScenePhase } from './pipCondition';
@@ -30,6 +32,8 @@ interface PipBackyardSceneProps {
   phase?: ScenePhase;
   /** Haptics must fire natively: the scene runs in a WebView, where expo-haptics is a no-op. */
   onHaptic?: (kind: YardHapticKind) => void;
+  /** Per-wish look for Pip (colours, freckles, size, tilt). Omitted = default Pip. */
+  look?: PipLook;
 }
 
 export function PipBackyardScene({
@@ -40,6 +44,7 @@ export function PipBackyardScene({
   onFps,
   phase = 'pet',
   onHaptic,
+  look,
 }: PipBackyardSceneProps) {
   const ballStateRef = useRef(createInitialBallState());
   const isSproutWateredRef = useRef(false);
@@ -102,6 +107,7 @@ export function PipBackyardScene({
           onHudUpdate={onHudUpdate}
           conditionRef={conditionRef}
           focusRef={pipFocusRef}
+          look={look}
         />
       )}
     </>

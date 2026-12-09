@@ -3,8 +3,11 @@ import { type MutableRefObject, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 
 
+import { type PipLook } from '@/domain/traits';
+
 import { createFacetedGeometry } from '../n64Utils';
 import { HEALTHY_CONDITION, type PipCondition, SICK_TINT, WHITE } from '../pipCondition';
+import { paletteForLook, parseHex, SPOT_DIRECTIONS } from './pipLookPalette';
 import {
   capturePointer,
   isPrimaryPress,
@@ -37,6 +40,8 @@ interface PipEntityProps {
   conditionRef?: MutableRefObject<PipCondition>;
   /** Written every frame with Pip's world position so the camera can follow. */
   focusRef?: MutableRefObject<THREE.Vector3>;
+  /** Per-wish look. Omitted = Pip's original colours, size and posture. */
+  look?: PipLook;
 }
 
 function describeCondition(sadness: number, isDead: boolean, fallback: string): string {
@@ -46,6 +51,8 @@ function describeCondition(sadness: number, isDead: boolean, fallback: string): 
   if (sadness >= 0.3) return 'Getting hungry';
   return fallback;
 }
+
+const FORWARD = new THREE.Vector3(0, 0, 1);
 
 /** Small faceted N64 heart (flat extruded classic heart silhouette). */
 function createHeartGeometry(): THREE.ExtrudeGeometry {
@@ -78,6 +85,7 @@ export function PipEntity({
   onHudUpdate,
   conditionRef,
   focusRef,
+  look,
 }: PipEntityProps) {
   const mouthRef = useRef<THREE.Mesh>(null);
   const cheeksRef = useRef<THREE.Group>(null);
@@ -105,36 +113,56 @@ export function PipEntity({
     null
   );
 
+  // Look → colours. Primitive deps so a fresh-but-equal look object doesn't rebuild geometry.
+  const bodyHue = look?.bodyHue;
+  const leafColor = look?.leafColor;
+  const spotColor = look?.spotColor;
+  const spotCount = look?.spotCount ?? 0;
+  const sizeScale = look?.sizeScale ?? 1;
+  const tiltRadians = ((look?.tilt ?? 0) * Math.PI) / 180;
+
   const geoms = useMemo(() => {
-    const body = createFacetedGeometry(new THREE.IcosahedronGeometry(0.47, 1), 0xeaa97c, {
+    const palette = paletteForLook({ bodyHue, leafColor });
+    const body = createFacetedGeometry(new THREE.IcosahedronGeometry(0.47, 1), palette.body, {
       variance: 0.06,
       seed: 901,
-      topTintHex: 0xf7c9a2,
-      bottomTintHex: 0xd0895c,
+      topTintHex: palette.bodyTop,
+      bottomTintHex: palette.bodyBottom,
     });
-    const ear = createFacetedGeometry(new THREE.OctahedronGeometry(0.24, 0), 0x80d86e, {
+    const ear = createFacetedGeometry(new THREE.OctahedronGeometry(0.24, 0), palette.leaf, {
       variance: 0.07,
       seed: 902,
-      topTintHex: 0xb0f095,
-      bottomTintHex: 0x56ad4c,
+      topTintHex: palette.leafTop,
+      bottomTintHex: palette.leafBottom,
     });
-    const foot = createFacetedGeometry(new THREE.DodecahedronGeometry(0.14, 0), 0xd89367, {
+    const foot = createFacetedGeometry(new THREE.DodecahedronGeometry(0.14, 0), palette.foot, {
       variance: 0.05,
       seed: 903,
     });
-    const arm = createFacetedGeometry(new THREE.DodecahedronGeometry(0.11, 0), 0xe8a577, {
+    const arm = createFacetedGeometry(new THREE.DodecahedronGeometry(0.11, 0), palette.arm, {
       variance: 0.05,
       seed: 904,
     });
+    // Freckles are vertex-coloured too, so the decay grey-out reaches them
+    const spot = createFacetedGeometry(
+      new THREE.IcosahedronGeometry(0.075, 0),
+      spotColor ? parseHex(spotColor) : palette.bodyBottom,
+      { variance: 0.04, seed: 905 }
+    );
     const heart = createHeartGeometry();
-    return { body, ear, foot, arm, heart };
-  }, []);
+    return { body, ear, foot, arm, spot, heart };
+  }, [bodyHue, leafColor, spotColor]);
 
   useEffect(() => {
     return () => {
       Object.values(geoms).forEach((g) => g.dispose());
     };
   }, [geoms]);
+
+  // Spot meshes come and go with the look: re-collect the grey-out materials next frame
+  useEffect(() => {
+    tintMaterialsRef.current = null;
+  }, [geoms, spotCount]);
 
   // Press begins a potential petting stroke (a quick release without movement = cheerful tap)
   const handlePipPointerDown = (event: ThreeEvent<PointerEvent>) => {
@@ -468,6 +496,7 @@ export function PipEntity({
     <group
       ref={rootRef}
       position={[-0.14, 0, 2.18]}
+      scale={sizeScale}
       onPointerDown={handlePipPointerDown}
       onPointerMove={handlePipPointerMove}
       onPointerUp={handlePipPointerUp}
@@ -495,11 +524,27 @@ export function PipEntity({
         ))}
       </group>
 
+      {/* Per-wish tilt: a fixed lean around Pip's feet, under all the animated motion */}
+      <group rotation={[0, 0, tiltRadians]}>
       {/* Main bouncy body group */}
       <group ref={bodyBounceRef} position={[0, 0.48, 0]}>
         {/* Chunky faceted peach body */}
         <mesh geometry={geoms.body} scale={[1.05, 0.96, 0.98]} castShadow receiveShadow>
           <meshLambertMaterial vertexColors flatShading />
+          {/* Per-wish freckles, sitting just proud of the body surface, kept off the face */}
+          {SPOT_DIRECTIONS.slice(0, spotCount).map(([x, y, z]) => {
+            const direction = new THREE.Vector3(x, y, z).normalize();
+            return (
+              <mesh
+                key={`${x}:${y}:${z}`}
+                geometry={geoms.spot}
+                position={direction.clone().multiplyScalar(0.455)}
+                quaternion={new THREE.Quaternion().setFromUnitVectors(FORWARD, direction)}
+                scale={[1, 1, 0.45]}>
+                <meshLambertMaterial vertexColors flatShading />
+              </mesh>
+            );
+          })}
         </mesh>
 
         {/* Signature twin faceted green leaf ears */}
@@ -649,6 +694,7 @@ export function PipEntity({
             <meshBasicMaterial color="#fffdf5" />
           </mesh>
         </group>
+      </group>
       </group>
     </group>
   );

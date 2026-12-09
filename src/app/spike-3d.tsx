@@ -1,8 +1,10 @@
+import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PipStage } from '@/components/PipStage';
+import { lookForWish } from '@/domain/traits';
 import type { PipCondition, SceneCameraMode } from '@/scene/pipCondition';
 
 type ConditionPreset = { label: string; condition: PipCondition };
@@ -17,9 +19,14 @@ const PRESETS: Array<ConditionPreset> = [
 
 const WILT_DURATION_MS = 8000;
 
-/** Spike-only: scrub Pip's condition and measure FPS. Not part of the app. */
+/**
+ * Spike-only: scrub Pip's condition and measure FPS. Not part of the app.
+ * `?wish=<goal text>` previews that wish's look, e.g. wishling://spike-3d?wish=jog%20every%20morning
+ */
 export default function Spike3dScreen() {
   const insets = useSafeAreaInsets();
+  const { wish } = useLocalSearchParams<{ wish?: string }>();
+  const look = wish ? lookForWish({ intent: 'start', goal: wish }) : undefined;
   const [condition, setCondition] = useState<PipCondition>({ hunger: 0, isDead: false });
   const [activeLabel, setActiveLabel] = useState('Thriving');
   const [cameraMode, setCameraMode] = useState<SceneCameraMode>('pip');
@@ -57,7 +64,7 @@ export default function Spike3dScreen() {
 
   return (
     <View style={styles.screen}>
-      <PipStage condition={condition} cameraMode={cameraMode} onFps={setFramesPerSecond} showHud />
+      <PipStage look={look} condition={condition} cameraMode={cameraMode} onFps={setFramesPerSecond} showHud />
       <View style={[styles.panel, { paddingBottom: insets.bottom + 72 }]} pointerEvents="box-none">
         <Text style={styles.readout}>
           {activeLabel} · {framesPerSecond ?? '—'} fps · camera: {cameraMode}
