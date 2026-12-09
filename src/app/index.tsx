@@ -10,6 +10,7 @@ export default function HomeScreen() {
         { label: 'Open Pip →', href: '/pet/pip' },
         { label: 'Hatch a resolution →', href: '/hatch' },
         { label: 'Preview funeral →', href: '/funeral/pip' },
+        { label: '3D spike →', href: '/spike-3d' },
       ]}
     />
   );

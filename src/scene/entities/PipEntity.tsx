@@ -1,0 +1,474 @@
+import { type ThreeEvent, useFrame } from '@react-three/fiber';
+import { type MutableRefObject, useEffect, useMemo, useRef } from 'react';
+import * as THREE from 'three';
+
+import { createFacetedGeometry } from '../n64Utils';
+import { HEALTHY_CONDITION, type PipCondition, SICK_TINT, WHITE } from '../pipCondition';
+
+import {
+  type BeachBallState,
+  createInitialPipState,
+  type PipActivity,
+  stepPipAndBall,
+  triggerPipCheer,
+} from './pipAI';
+
+export interface PipHudSnapshot {
+  activity: PipActivity;
+  happiness: number;
+  statusLabel: string;
+}
+
+interface PipEntityProps {
+  ballStateRef: MutableRefObject<BeachBallState>;
+  isSproutWateredRef: MutableRefObject<boolean>;
+  onHudUpdate?: (snapshot: PipHudSnapshot) => void;
+  /** Health from the domain layer. Omitted = always healthy (Carter's original behaviour). */
+  conditionRef?: MutableRefObject<PipCondition>;
+  /** Written every frame with Pip's world position so the camera can follow. */
+  focusRef?: MutableRefObject<THREE.Vector3>;
+}
+
+function describeCondition(sadness: number, isDead: boolean, fallback: string): string {
+  if (isDead) return 'Resting forever';
+  if (sadness >= 0.85) return 'Fading…';
+  if (sadness >= 0.6) return 'Too hungry to play';
+  if (sadness >= 0.3) return 'Getting hungry';
+  return fallback;
+}
+
+/**
+ * Standalone animated 3D N64 entity for Pip!
+ * Encapsulates Pip's faceted peach body, springy green leaf ears, expressive face,
+ * waddling feet, pop-out purple watering can with falling droplets, comic excitement lines,
+ * autonomous obstacle-aware wandering AI, and tap-to-cheer interaction.
+ */
+export function PipEntity({
+  ballStateRef,
+  isSproutWateredRef,
+  onHudUpdate,
+  conditionRef,
+  focusRef,
+}: PipEntityProps) {
+  const mouthRef = useRef<THREE.Mesh>(null);
+  const cheeksRef = useRef<THREE.Group>(null);
+  const deadEyesRef = useRef<THREE.Group>(null);
+  const tintMaterialsRef = useRef<Array<THREE.MeshLambertMaterial> | null>(null);
+  const rootRef = useRef<THREE.Group>(null);
+  const bodyBounceRef = useRef<THREE.Group>(null);
+  const leftEarRef = useRef<THREE.Mesh>(null);
+  const rightEarRef = useRef<THREE.Mesh>(null);
+  const leftFootRef = useRef<THREE.Mesh>(null);
+  const rightFootRef = useRef<THREE.Mesh>(null);
+  const leftArmRef = useRef<THREE.Mesh>(null);
+  const rightArmRef = useRef<THREE.Mesh>(null);
+  const wateringCanRef = useRef<THREE.Group>(null);
+  const dropletsRef = useRef<THREE.Group>(null);
+  const exciteLinesRef = useRef<THREE.Group>(null);
+  const happyEyesRef = useRef<THREE.Group>(null);
+  const openEyesRef = useRef<THREE.Group>(null);
+  const shadowRef = useRef<THREE.Mesh>(null);
+
+  const aiRef = useRef(createInitialPipState());
+  const hudSyncTimerRef = useRef(0);
+
+  const geoms = useMemo(() => {
+    const body = createFacetedGeometry(new THREE.IcosahedronGeometry(0.47, 1), 0xeaa97c, {
+      variance: 0.06,
+      seed: 901,
+      topTintHex: 0xf7c9a2,
+      bottomTintHex: 0xd0895c,
+    });
+    const ear = createFacetedGeometry(new THREE.OctahedronGeometry(0.24, 0), 0x80d86e, {
+      variance: 0.07,
+      seed: 902,
+      topTintHex: 0xb0f095,
+      bottomTintHex: 0x56ad4c,
+    });
+    const foot = createFacetedGeometry(new THREE.DodecahedronGeometry(0.14, 0), 0xd89367, {
+      variance: 0.05,
+      seed: 903,
+    });
+    const arm = createFacetedGeometry(new THREE.DodecahedronGeometry(0.11, 0), 0xe8a577, {
+      variance: 0.05,
+      seed: 904,
+    });
+    return { body, ear, foot, arm };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      Object.values(geoms).forEach((g) => g.dispose());
+    };
+  }, [geoms]);
+
+  const handleTapPip = (event: ThreeEvent<MouseEvent>) => {
+    event.stopPropagation();
+    triggerPipCheer(aiRef.current);
+    onHudUpdate?.({
+      activity: aiRef.current.activity,
+      happiness: aiRef.current.happiness,
+      statusLabel: aiRef.current.statusLabel,
+    });
+  };
+
+  useFrame(({ clock }, delta) => {
+    const t = clock.getElapsedTime();
+    const pip = aiRef.current;
+    const condition = conditionRef?.current ?? HEALTHY_CONDITION;
+    const isDead = condition.isDead;
+    const sadness = isDead ? 1 : THREE.MathUtils.clamp(condition.hunger, 0, 1);
+    // Past this point Pip is too weak to wander or play: it just sits.
+    const isTooWeak = isDead || sadness >= 0.6;
+
+    // Step autonomous wandering AI and beach ball interaction (slower as hunger rises)
+    if (!isTooWeak) stepPipAndBall(pip, ballStateRef.current, delta * (1 - sadness * 0.8));
+    const activity = isTooWeak ? 'idle' : pip.activity;
+
+    // Inform YardProps when Pip is actively watering the sprout
+    isSproutWateredRef.current = activity === 'watering' && pip.activePoiId === 'sprout';
+    focusRef?.current.set(pip.x, 0.55, pip.z);
+
+    // Throttle HUD state updates to ~4Hz so React never re-renders at 60/120fps
+    hudSyncTimerRef.current += delta;
+    if (hudSyncTimerRef.current >= 0.25) {
+      hudSyncTimerRef.current = 0;
+      onHudUpdate?.({
+        activity,
+        happiness: conditionRef ? 1 - sadness : pip.happiness,
+        statusLabel: describeCondition(sadness, isDead, pip.statusLabel),
+      });
+    }
+
+    if (!rootRef.current || !bodyBounceRef.current) return;
+
+    // Position & heading in world space; a dead Pip lies on its side
+    rootRef.current.position.set(pip.x, isDead ? 0.4 : 0, pip.z);
+    rootRef.current.rotation.set(0, pip.facing, isDead ? 1.45 : 0);
+
+    // Grey-out: multiply every vertex-coloured Pip material toward a sick tint
+    if (!tintMaterialsRef.current) {
+      const found: Array<THREE.MeshLambertMaterial> = [];
+      rootRef.current.traverse((node) => {
+        const material = (node as THREE.Mesh).material;
+        if (material instanceof THREE.MeshLambertMaterial && material.vertexColors) found.push(material);
+      });
+      tintMaterialsRef.current = found;
+    }
+    for (const material of tintMaterialsRef.current) material.color.lerpColors(WHITE, SICK_TINT, sadness);
+
+    const isWalking = activity === 'wandering';
+    const isWatering = activity === 'watering';
+    const isHopping = activity === 'happyHop';
+
+    // Bouncy N64 locomotion & idle breathing
+    let bounceY = 0;
+    let waddleZ = 0;
+    let pitchX = 0;
+    let squashY = 1;
+    let squashXZ = 1;
+
+    if (isHopping) {
+      const hopWave = Math.abs(Math.sin(t * 11));
+      bounceY = hopWave * 0.44;
+      squashY = 0.92 + hopWave * 0.18;
+      squashXZ = 1.06 - hopWave * 0.1;
+      waddleZ = Math.sin(t * 14) * 0.12;
+    } else if (isWalking) {
+      const stride = Math.sin(pip.walkPhase);
+      bounceY = Math.abs(stride) * 0.14;
+      waddleZ = stride * 0.11;
+      pitchX = 0.08;
+      squashY = 0.95 + Math.abs(stride) * 0.08;
+      squashXZ = 1.03 - Math.abs(stride) * 0.05;
+    } else if (isWatering) {
+      bounceY = Math.sin(t * 5.2) * 0.025;
+      pitchX = 0.14 + Math.sin(t * 4.5) * 0.03;
+      waddleZ = Math.sin(t * 3.8) * 0.04;
+      squashY = 0.98 + Math.sin(t * 5.2) * 0.025;
+      squashXZ = 1.01;
+    } else {
+      // Idle gentle breathing & curious look
+      const breath = Math.sin(t * 2.6);
+      bounceY = breath * 0.015;
+      squashY = 1 + breath * 0.025;
+      squashXZ = 1 - breath * 0.015;
+      waddleZ = Math.sin(t * 1.3) * 0.04;
+    }
+
+    // Hunger slumps the body: lower, squatter, head hanging forward; breathing slows to a stop at death
+    if (isDead) {
+      bounceY = 0;
+      waddleZ = 0;
+    }
+    bodyBounceRef.current.position.y = 0.48 + bounceY - sadness * 0.1;
+    bodyBounceRef.current.rotation.set(pitchX + sadness * 0.3, 0, waddleZ * (1 - sadness));
+    bodyBounceRef.current.scale.set(
+      squashXZ * (1 + sadness * 0.08),
+      squashY * (1 - sadness * 0.15),
+      squashXZ * (1 + sadness * 0.08)
+    );
+
+    // Secondary springy motion on Pip's iconic twin green leaf ears; hunger makes them flop down
+    if (leftEarRef.current && rightEarRef.current) {
+      const earBob = isWalking
+        ? Math.sin(pip.walkPhase - 0.8) * 0.18
+        : isHopping
+          ? Math.sin(t * 15) * 0.24
+          : Math.sin(t * 3.2) * 0.06;
+      const droop = sadness * 1.3;
+      leftEarRef.current.rotation.z = 0.56 + earBob * (1 - sadness) + droop;
+      rightEarRef.current.rotation.z = -0.56 - earBob * (1 - sadness) - droop;
+    }
+
+    // Mouth flattens, cheeks fade
+    if (mouthRef.current) mouthRef.current.scale.set(1.15 * (1 - sadness * 0.2), 0.85 * (1 - sadness * 0.7), 0.6);
+    if (cheeksRef.current) cheeksRef.current.visible = sadness < 0.5;
+
+    // Alternating stubby feet stride
+    if (leftFootRef.current && rightFootRef.current) {
+      const swing = isWalking ? Math.sin(pip.walkPhase) * 0.15 : 0;
+      leftFootRef.current.position.set(-0.18, 0.12 + Math.max(0, swing * 0.6), 0.02 + swing);
+      rightFootRef.current.position.set(0.18, 0.12 + Math.max(0, -swing * 0.6), 0.02 - swing);
+    }
+
+    // Arms swing while walking, or hold the purple watering can while watering
+    if (leftArmRef.current && rightArmRef.current) {
+      if (isWatering) {
+        leftArmRef.current.position.set(-0.24, -0.02, 0.42);
+        rightArmRef.current.position.set(0.24, -0.02, 0.42);
+      } else {
+        const armSwing = isWalking ? Math.sin(pip.walkPhase) * 0.12 : Math.sin(t * 2.5) * 0.02;
+        leftArmRef.current.position.set(-0.42, -0.02, 0.12 - armSwing);
+        rightArmRef.current.position.set(0.42, -0.02, 0.12 + armSwing);
+      }
+    }
+
+    // Toggle happy ^ ^ eyes vs blinking dark eyes
+    const showHappyEyes = (isWatering || isHopping) && sadness < 0.3;
+    if (happyEyesRef.current && openEyesRef.current && deadEyesRef.current) {
+      deadEyesRef.current.visible = isDead;
+      happyEyesRef.current.visible = !isDead && showHappyEyes;
+      openEyesRef.current.visible = !isDead && !showHappyEyes;
+      if (!showHappyEyes) {
+        const blinkCycle = t % 3.6;
+        const isBlinking = blinkCycle > 3.45;
+        // Hungry eyes go heavy-lidded
+        openEyesRef.current.scale.y = (isBlinking ? 0.15 : 1) * (1 - sadness * 0.6);
+      }
+    }
+
+    // Show purple watering can & animated falling water droplets during watering state
+    if (wateringCanRef.current) {
+      wateringCanRef.current.visible = isWatering;
+      if (isWatering) {
+        wateringCanRef.current.rotation.x = 0.25 + Math.sin(t * 5.2) * 0.08;
+      }
+    }
+
+    if (dropletsRef.current) {
+      dropletsRef.current.visible = isWatering;
+      if (isWatering) {
+        dropletsRef.current.children.forEach((drop, idx) => {
+          const p = (t * 2.6 + idx * 0.33) % 1;
+          drop.position.set(
+            (idx - 1) * 0.055 * p,
+            -p * 0.38,
+            p * 0.22
+          );
+          const s = Math.sin(p * Math.PI);
+          drop.scale.setScalar(Math.max(0.01, s));
+        });
+      }
+    }
+
+    // White comic excitement lines above head during watering / happy hop
+    if (exciteLinesRef.current) {
+      exciteLinesRef.current.visible = isWatering || isHopping;
+      if (isWatering || isHopping) {
+        const pulse = 0.92 + Math.sin(t * 10) * 0.12;
+        exciteLinesRef.current.scale.setScalar(pulse);
+      }
+    }
+
+    // Soft N64 ground blob shadow shrinks slightly when Pip hops higher
+    if (shadowRef.current) {
+      const shadowScale = Math.max(0.58, 1 - bounceY * 0.55);
+      shadowRef.current.scale.set(shadowScale * (isDead ? 1.5 : 1), shadowScale, 1);
+    }
+  });
+
+  return (
+    <group ref={rootRef} position={[-0.14, 0, 2.18]} onClick={handleTapPip}>
+      {/* Classic N64 circular ground drop shadow */}
+      <mesh ref={shadowRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 0]}>
+        <circleGeometry args={[0.42, 10]} />
+        <meshBasicMaterial color="#2a4018" transparent opacity={0.34} depthWrite={false} />
+      </mesh>
+
+      {/* Stubby waddling feet */}
+      <mesh ref={leftFootRef} geometry={geoms.foot} position={[-0.18, 0.12, 0.02]} scale={[0.95, 0.72, 1.15]} castShadow>
+        <meshLambertMaterial vertexColors flatShading />
+      </mesh>
+      <mesh ref={rightFootRef} geometry={geoms.foot} position={[0.18, 0.12, 0.02]} scale={[0.95, 0.72, 1.15]} castShadow>
+        <meshLambertMaterial vertexColors flatShading />
+      </mesh>
+
+      {/* Main bouncy body group */}
+      <group ref={bodyBounceRef} position={[0, 0.48, 0]}>
+        {/* Chunky faceted peach body */}
+        <mesh geometry={geoms.body} scale={[1.05, 0.96, 0.98]} castShadow receiveShadow>
+          <meshLambertMaterial vertexColors flatShading />
+        </mesh>
+
+        {/* Signature twin faceted green leaf ears */}
+        <mesh
+          ref={leftEarRef}
+          geometry={geoms.ear}
+          position={[-0.25, 0.49, -0.02]}
+          rotation={[0.08, 0.2, 0.56]}
+          scale={[0.82, 1.48, 0.56]}
+          castShadow>
+          <meshLambertMaterial vertexColors flatShading />
+        </mesh>
+        <mesh
+          ref={rightEarRef}
+          geometry={geoms.ear}
+          position={[0.25, 0.49, -0.02]}
+          rotation={[0.08, -0.2, -0.56]}
+          scale={[0.82, 1.48, 0.56]}
+          castShadow>
+          <meshLambertMaterial vertexColors flatShading />
+        </mesh>
+
+        {/* Cute nubby arms */}
+        <mesh ref={leftArmRef} geometry={geoms.arm} position={[-0.42, -0.02, 0.12]} scale={[1, 0.85, 1.1]} castShadow>
+          <meshLambertMaterial vertexColors flatShading />
+        </mesh>
+        <mesh ref={rightArmRef} geometry={geoms.arm} position={[0.42, -0.02, 0.12]} scale={[1, 0.85, 1.1]} castShadow>
+          <meshLambertMaterial vertexColors flatShading />
+        </mesh>
+
+        {/* ================= EXPRESSIVE FACE (FRONT +Z) ================= */}
+        {/* Happy curved ^ ^ eyes (visible during watering / cheer) */}
+        <group ref={happyEyesRef} position={[0, 0.08, 0.455]}>
+          {/* Left ^ eye */}
+          <mesh position={[-0.18, 0.02, 0]} rotation={[0, 0, 0.56]}>
+            <boxGeometry args={[0.105, 0.044, 0.045]} />
+            <meshBasicMaterial color="#362016" />
+          </mesh>
+          <mesh position={[-0.115, 0.02, 0]} rotation={[0, 0, -0.56]}>
+            <boxGeometry args={[0.105, 0.044, 0.045]} />
+            <meshBasicMaterial color="#362016" />
+          </mesh>
+          {/* Right ^ eye */}
+          <mesh position={[0.115, 0.02, 0]} rotation={[0, 0, 0.56]}>
+            <boxGeometry args={[0.105, 0.044, 0.045]} />
+            <meshBasicMaterial color="#362016" />
+          </mesh>
+          <mesh position={[0.18, 0.02, 0]} rotation={[0, 0, -0.56]}>
+            <boxGeometry args={[0.105, 0.044, 0.045]} />
+            <meshBasicMaterial color="#362016" />
+          </mesh>
+        </group>
+
+        {/* Open blinking oval eyes (visible while wandering / idle) */}
+        <group ref={openEyesRef} position={[0, 0.08, 0.44]} visible={false}>
+          <mesh position={[-0.15, 0.01, 0]} scale={[0.9, 1.2, 0.6]}>
+            <dodecahedronGeometry args={[0.052, 0]} />
+            <meshBasicMaterial color="#352017" />
+          </mesh>
+          <mesh position={[0.15, 0.01, 0]} scale={[0.9, 1.2, 0.6]}>
+            <dodecahedronGeometry args={[0.052, 0]} />
+            <meshBasicMaterial color="#352017" />
+          </mesh>
+          {/* Tiny eye sparkles */}
+          <mesh position={[-0.135, 0.035, 0.028]}>
+            <boxGeometry args={[0.022, 0.022, 0.02]} />
+            <meshBasicMaterial color="#ffffff" />
+          </mesh>
+          <mesh position={[0.165, 0.035, 0.028]}>
+            <boxGeometry args={[0.022, 0.022, 0.02]} />
+            <meshBasicMaterial color="#ffffff" />
+          </mesh>
+        </group>
+
+        {/* ✕ ✕ eyes (dead) */}
+        <group ref={deadEyesRef} position={[0, 0.08, 0.45]} visible={false}>
+          {[-0.15, 0.15].map((eyeX) =>
+            [0.78, -0.78].map((angle) => (
+              <mesh key={`${eyeX}:${angle}`} position={[eyeX, 0.01, 0]} rotation={[0, 0, angle]}>
+                <boxGeometry args={[0.13, 0.036, 0.045]} />
+                <meshBasicMaterial color="#362016" />
+              </mesh>
+            ))
+          )}
+        </group>
+
+        {/* Cute open smile (flattens with hunger) */}
+        <mesh ref={mouthRef} position={[0, -0.02, 0.44]} scale={[1.15, 0.85, 0.6]}>
+          <dodecahedronGeometry args={[0.068, 0]} />
+          <meshBasicMaterial color="#d45648" />
+        </mesh>
+
+        {/* Rosy cheek dots */}
+        <group ref={cheeksRef}>
+          <mesh position={[-0.25, -0.03, 0.39]} scale={[1.2, 0.75, 0.5]}>
+            <dodecahedronGeometry args={[0.055, 0]} />
+            <meshBasicMaterial color="#e07b6e" />
+          </mesh>
+          <mesh position={[0.25, -0.03, 0.39]} scale={[1.2, 0.75, 0.5]}>
+            <dodecahedronGeometry args={[0.055, 0]} />
+            <meshBasicMaterial color="#e07b6e" />
+          </mesh>
+        </group>
+
+        {/* ================= POP-OUT PURPLE WATERING CAN ================= */}
+        <group ref={wateringCanRef} position={[0.02, -0.08, 0.56]}>
+          {/* Purple can body */}
+          <mesh rotation={[0, 0, Math.PI / 2]} castShadow>
+            <cylinderGeometry args={[0.13, 0.15, 0.24, 7]} />
+            <meshLambertMaterial color="#9e74d9" flatShading />
+          </mesh>
+          {/* Spout pointing forward-down */}
+          <mesh position={[0, -0.02, 0.2]} rotation={[1.28, 0, 0]} castShadow>
+            <cylinderGeometry args={[0.026, 0.044, 0.26, 6]} />
+            <meshLambertMaterial color="#b48ced" flatShading />
+          </mesh>
+          {/* Nozzle rose */}
+          <mesh position={[0, -0.06, 0.32]} rotation={[1.28, 0, 0]} castShadow>
+            <cylinderGeometry args={[0.055, 0.026, 0.05, 6]} />
+            <meshLambertMaterial color="#c8a8fa" flatShading />
+          </mesh>
+          {/* Can handle */}
+          <mesh position={[0, 0.08, -0.1]} rotation={[0, Math.PI / 2, 0]}>
+            <torusGeometry args={[0.09, 0.022, 5, 7, Math.PI * 1.2]} />
+            <meshLambertMaterial color="#855ec0" flatShading />
+          </mesh>
+
+          {/* Animated falling sky-blue water droplets */}
+          <group ref={dropletsRef} position={[0, -0.08, 0.34]}>
+            {[0, 1, 2].map((i) => (
+              <mesh key={i}>
+                <octahedronGeometry args={[0.045, 0]} />
+                <meshBasicMaterial color="#7bd9ff" />
+              </mesh>
+            ))}
+          </group>
+        </group>
+
+        {/* ================= COMIC EXCITEMENT LINES ABOVE HEAD ================= */}
+        <group ref={exciteLinesRef} position={[0.42, 0.66, 0.05]}>
+          <mesh position={[-0.06, 0.08, 0]} rotation={[0, 0, -0.35]}>
+            <coneGeometry args={[0.045, 0.24, 3]} />
+            <meshBasicMaterial color="#fffdf5" />
+          </mesh>
+          <mesh position={[0.12, -0.04, 0]} rotation={[0, 0, -0.95]}>
+            <coneGeometry args={[0.04, 0.22, 3]} />
+            <meshBasicMaterial color="#fffdf5" />
+          </mesh>
+        </group>
+      </group>
+    </group>
+  );
+}
