@@ -1,16 +1,25 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { gazetteShareMessage, shareCardExcerpt } from '../gazetteShare';
+import { gazetteShareMessage, SHARE_MESSAGE_MAX_CHARS, shareCardExcerpt } from '../gazetteShare';
 
 describe('gazetteShareMessage', () => {
-  it('names the pet, species and days lived', () => {
-    expect(gazetteShareMessage({ name: 'Pip', speciesTitle: 'Trail Sprout', daysLived: 3 })).toBe(
-      'Pip the Trail Sprout lived 3 days. Read the Backyard Gazette 🌱'
+  const pip = { name: 'Pip', speciesTitle: 'Trail Sprout', daysLived: 3, wishText: 'walk 10,000 steps a day' };
+
+  it('names the pet, species, days lived and the wish', () => {
+    expect(gazetteShareMessage(pip)).toBe(
+      'RIP Pip the Trail Sprout (3 days). Hatched from my wish to "walk 10,000 steps a day". The Backyard Gazette has the full story 🪦🌱 #Wishling'
     );
   });
 
   it('uses the singular for one day', () => {
-    expect(gazetteShareMessage({ name: 'Clover', speciesTitle: 'Wishling', daysLived: 1 })).toContain('lived 1 day.');
+    expect(gazetteShareMessage({ ...pip, daysLived: 1 })).toContain('(1 day)');
+  });
+
+  it("trims an over-long wish to stay within X's limit", () => {
+    const message = gazetteShareMessage({ ...pip, wishText: 'stop scrolling '.repeat(40) });
+    expect(message.length).toBeLessThanOrEqual(SHARE_MESSAGE_MAX_CHARS);
+    expect(message).toContain('…"');
+    expect(message).toMatch(/#Wishling$/);
   });
 });
 

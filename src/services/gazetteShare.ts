@@ -47,10 +47,9 @@ export async function shareGazetteImage(cardRef: RefObject<HostInstance | null>,
       useRenderInContext: true,
     });
     const url = uri.startsWith('file://') ? uri : `file://${uri}`;
-    // Image only: a bare image is what makes iOS rank photo/social apps (Instagram, TikTok,
-    // Messages) up front. The caption lives on the card itself, so nothing is lost.
-    void message;
-    const result = await Share.share({ url }, { excludedActivityTypes: EXCLUDED_ACTIVITY_TYPES });
+    // Image plus post text: X, Messages and Threads prefill the text; Instagram and Photos take
+    // just the image.
+    const result = await Share.share({ url, message }, { excludedActivityTypes: EXCLUDED_ACTIVITY_TYPES });
     return result.action === Share.sharedAction ? 'shared' : 'dismissed';
   } catch (error) {
     if (__DEV__) console.warn('[gazette share] failed', error);
