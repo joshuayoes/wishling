@@ -1,7 +1,7 @@
 import * as Haptics from 'expo-haptics';
 import { Slot, usePathname } from 'expo-router';
 import { useEffect } from 'react';
-import { LogBox, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { PipStage } from '@/components/PipStage';
 import { palette } from '@/components/ui';
@@ -9,7 +9,6 @@ import type { SceneCondition } from '@/domain/wishling';
 
 // Until the root layout lists `setup` instead of `setup/wish|connect|name`, Expo Router warns
 // that those names aren't direct children. The screens still route correctly.
-LogBox.ignoreLogs(['No route named "setup/']);
 
 const HEALTHY: SceneCondition = { hunger: 0, isDead: false };
 
