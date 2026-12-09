@@ -15,8 +15,10 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="index" />
-        <Stack.Screen name="pet/[id]" />
-        <Stack.Screen name="hatch" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="setup/wish" />
+        <Stack.Screen name="setup/connect" />
+        <Stack.Screen name="setup/name" />
+        <Stack.Screen name="pet/[id]" options={{ gestureEnabled: false }} />
         <Stack.Screen
           name="funeral/[id]"
           options={{ presentation: 'fullScreenModal', animation: 'fade', gestureEnabled: false }}

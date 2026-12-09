@@ -1,16 +1,23 @@
-import { PlaceholderScreen } from '@/components/placeholder-screen';
+import { Redirect } from 'expo-router';
+import { ActivityIndicator, View } from 'react-native';
 
-// Pet pager: one yard per living pet, Memorial Garden last (build step 3).
-export default function HomeScreen() {
-  return (
-    <PlaceholderScreen
-      title="Resolution Tamagotchis"
-      subtitle="Pet pager goes here"
-      links={[
-        { label: 'Open Pip →', href: '/pet/pip' },
-        { label: 'Hatch a resolution →', href: '/hatch' },
-        { label: 'Preview funeral →', href: '/funeral/pip' },
-      ]}
-    />
-  );
+import { palette } from '@/components/ui';
+import { useHydrated } from '@/hooks/use-hydrated';
+import { useWishlingStore } from '@/state/wishling';
+
+/** Entry: no pet yet → setup flow; otherwise straight to the pet. */
+export default function IndexScreen() {
+  const hydrated = useHydrated();
+  const wishlingId = useWishlingStore((state) => state.wishling?.id ?? null);
+
+  if (!hydrated) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: palette.cream }}>
+        <ActivityIndicator color={palette.accent} />
+      </View>
+    );
+  }
+
+  if (wishlingId === null) return <Redirect href="/setup/wish" />;
+  return <Redirect href={{ pathname: '/pet/[id]', params: { id: wishlingId } }} />;
 }
