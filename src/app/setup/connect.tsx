@@ -1,9 +1,10 @@
 import { router } from 'expo-router';
 import { Pedometer } from 'expo-sensors';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
-import { Button, palette, SetupCard } from '@/components/ui';
+import { Button, SetupCard, Squishy } from '@/components/ui';
+import { colors, DISPLAY_MAX_FONT_SCALE, MIN_TAP_SIZE, radii, shadows, type } from '@/theme';
 import { type EvidenceSource, evidenceSourcesForWish } from '@/domain/permissions';
 import type { StepMode } from '@/domain/stepSync';
 import { describeWish } from '@/domain/wish';
@@ -91,17 +92,21 @@ export default function ConnectScreen() {
               <Text style={styles.iconGlyph}>{copy.icon}</Text>
             </View>
             <View style={styles.rowText}>
-              <Text style={styles.rowTitle}>{copy.title}</Text>
+              <Text maxFontSizeMultiplier={DISPLAY_MAX_FONT_SCALE} style={styles.rowTitle}>
+                {copy.title}
+              </Text>
               <Text style={styles.rowBody}>{copy.body}</Text>
             </View>
             {status === 'idle' ? (
-              <Pressable
-                accessibilityRole="button"
+              <Squishy
+                accessibilityLabel={`Allow ${copy.title}`}
                 onPress={() => allow(source)}
-                style={({ pressed }) => [styles.allow, pressed && { opacity: 0.7 }]}
+                style={styles.allow}
                 testID={`allow-${source}`}>
-                <Text style={styles.allowLabel}>Allow</Text>
-              </Pressable>
+                <Text maxFontSizeMultiplier={DISPLAY_MAX_FONT_SCALE} style={styles.allowLabel}>
+                  Allow
+                </Text>
+              </Squishy>
             ) : (
               <Text style={[styles.status, status === 'allowed' && styles.statusAllowed]}>{statusLabel}</Text>
             )}
@@ -117,33 +122,41 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    backgroundColor: palette.card,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: palette.line,
-    padding: 12,
+    backgroundColor: colors.surface,
+    borderRadius: radii.control + 2,
+    borderWidth: 2,
+    borderColor: colors.line,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
   },
   icon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: palette.accentSoft,
+    width: MIN_TAP_SIZE,
+    height: MIN_TAP_SIZE,
+    borderRadius: radii.tile,
+    backgroundColor: colors.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
+    transform: [{ rotate: '-4deg' }],
   },
-  iconGlyph: { fontSize: 20 },
+  iconGlyph: { fontSize: 22 },
   rowText: { flex: 1, gap: 2 },
-  rowTitle: { fontSize: 16, fontWeight: '700', color: palette.ink },
-  rowBody: { fontSize: 13, lineHeight: 18, color: palette.muted },
+  rowTitle: { ...type.label, color: colors.ink },
+  rowBody: { ...type.small, color: colors.inkMuted },
   allow: {
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: palette.line,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
+    minHeight: MIN_TAP_SIZE,
+    minWidth: 76,
+    borderRadius: radii.pill,
+    borderWidth: 2,
+    borderColor: colors.primary,
+    borderBottomWidth: 4,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: '#FFFFFF',
+    ...shadows.soft,
+    shadowOpacity: 0.06,
   },
-  allowLabel: { fontSize: 14, fontWeight: '700', color: palette.ink },
-  status: { fontSize: 13, fontWeight: '700', color: palette.muted },
-  statusAllowed: { color: palette.accent },
+  allowLabel: { ...type.chip, fontSize: 15, color: colors.primary },
+  status: { ...type.chip, color: colors.inkMuted },
+  statusAllowed: { color: colors.primary },
 });

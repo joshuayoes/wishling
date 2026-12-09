@@ -107,3 +107,13 @@ export const shadows = {
     shadowOffset: { width: 0, height: -2 },
   } satisfies ViewStyle,
 } as const;
+
+/**
+ * Darken a `#RRGGBB` colour toward black. Used so a pet's accent colour can label text on
+ * cream at AA contrast (the raw accents are tuned for borders and sit near 4:1).
+ */
+export function darken(hex: string, amount: number): string {
+  const value = Number.parseInt(hex.slice(1), 16);
+  const channel = (shift: number) => Math.round(((value >> shift) & 0xff) * (1 - amount));
+  return `#${[16, 8, 0].map((shift) => channel(shift).toString(16).padStart(2, '0')).join('')}`;
+}

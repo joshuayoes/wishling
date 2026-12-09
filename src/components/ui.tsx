@@ -21,6 +21,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   colors,
+  darken,
   DISPLAY_MAX_FONT_SCALE,
   MIN_TAP_SIZE,
   radii,
@@ -90,10 +91,10 @@ export function Squishy({
 }) {
   const reduceMotion = useReducedMotion();
   const scale = useSharedValue(1);
-  const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
   const pressTo = (value: number) => {
     if (reduceMotion) return;
-    scale.value = withSpring(value, SPRING);
+    scale.set(withSpring(value, SPRING));
   };
   return (
     <Pressable
@@ -120,15 +121,26 @@ type ButtonProps = {
   variant?: 'primary' | 'secondary' | 'ghost';
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
+  /** Layout of the touch area, e.g. `flex: 1` when sharing a row. */
+  containerStyle?: StyleProp<ViewStyle>;
   testID?: string;
 };
 
 /** Chunky pill button with a darker bottom edge, like a garden-gate sign. */
-export function Button({ label, onPress, variant = 'primary', disabled = false, style, testID }: ButtonProps) {
+export function Button({
+  label,
+  onPress,
+  variant = 'primary',
+  disabled = false,
+  style,
+  containerStyle,
+  testID,
+}: ButtonProps) {
   return (
     <Squishy
       disabled={disabled}
       onPress={onPress}
+      containerStyle={containerStyle}
       testID={testID}
       accessibilityLabel={label}
       style={[
@@ -204,7 +216,7 @@ export function NameBadge({ name, species, accentColor }: { name: string; specie
       <Text maxFontSizeMultiplier={DISPLAY_MAX_FONT_SCALE} style={styles.badgeName} numberOfLines={1}>
         {name}
       </Text>
-      <Text maxFontSizeMultiplier={DISPLAY_MAX_FONT_SCALE} style={[styles.badgeSpecies, { color: accentColor }]}>
+      <Text maxFontSizeMultiplier={DISPLAY_MAX_FONT_SCALE} style={[styles.badgeSpecies, { color: darken(accentColor, 0.25) }]}>
         {species}
       </Text>
     </Animated.View>
@@ -350,9 +362,9 @@ const styles = StyleSheet.create({
     width: MIN_TAP_SIZE + 4,
     height: MIN_TAP_SIZE + 4,
     borderRadius: radii.pill,
-    backgroundColor: 'rgba(251,244,230,0.95)',
+    backgroundColor: colors.cream,
     borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.9)',
+    borderColor: colors.bubble,
     alignItems: 'center',
     justifyContent: 'center',
     ...shadows.soft,
