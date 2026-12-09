@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { LiveStepsDebugPanel } from '@/components/LiveStepsDebugPanel';
 import { PipStage } from '@/components/PipStage';
 import { StatsSheet } from '@/components/StatsSheet';
 import { Button, IconBubble, NameBadge, palette, SpeechBubble } from '@/components/ui';
@@ -15,6 +16,7 @@ import { lookForWish, traitsForWish } from '@/domain/traits';
 import { deriveWishlingVitals, hungerToSceneCondition } from '@/domain/vitals';
 import { describeWish } from '@/domain/wish';
 import type { LifeState, TodayStatus, WishIntent } from '@/domain/wishling';
+import { useLiveSteps } from '@/hooks/use-live-steps';
 import { useSimulatedNow } from '@/hooks/use-simulated-now';
 import { useTodaySteps } from '@/hooks/use-today-steps';
 import { getSimulatedNow, useClockStore } from '@/state/clock';
@@ -88,13 +90,36 @@ export default function PetScreen() {
   const fedToday = vitals?.todayStatus === 'fulfilled';
   const recordedStepsToday = wishling?.dailySteps?.find((record) => record.dayStartMs === todayStart)?.steps ?? 0;
 
-  // Steps shown for today: the highest of a pantomimed walk, the live count (pedometer, or
-  // the demo script's short day), and what's already recorded. On stage, today's 10k is
-  // walked live with a long-press; past days still backfill from the script on skip.
+  // Steps shown for today: the highest of a pantomimed walk, the base count (pedometer history
+  // for the real day, or the demo script's short day), what's already recorded, and live
+  // walking added on top. Live steps always land on the simulated day on screen, even after
+  // a ⏩ skip; past days still backfill from the script on skip.
   const liveStepsToday = todaySteps !== null && todaySteps.dayStartMs === todayStart ? todaySteps.steps : 0;
+  const lastLiveTickRef = useRef(0);
+  const liveSteps = useLiveSteps({
+    stepMode,
+    enabled: wishling !== null && wishUsesSteps(wishling.wish) && vitals?.lifeState !== 'dead',
+    sessionKey: todayStart,
+    onStep: () => {
+      const now = Date.now();
+      if (now - lastLiveTickRef.current < STEP_TICK_MIN_INTERVAL_MS) return;
+      lastLiveTickRef.current = now;
+      haptics.liveStep();
+      Animated.sequence([
+        Animated.timing(stepsPulse, { toValue: 1.04, duration: 60, useNativeDriver: true }),
+        Animated.timing(stepsPulse, { toValue: 1, duration: 100, useNativeDriver: true }),
+      ]).start();
+    },
+  });
+  const [showStepDebug, setShowStepDebug] = useState(false);
+  // Live steps already folded into today's record (when the goal fed Pip), so they aren't added twice.
+  const [liveRecorded, setLiveRecorded] = useState<{ dayStartMs: number; liveSteps: number } | null>(null);
+  const liveAlreadyRecorded = liveRecorded?.dayStartMs === todayStart ? liveRecorded.liveSteps : 0;
+  const liveBaseToday = Math.max(liveStepsToday, recordedStepsToday - liveAlreadyRecorded);
+  const liveTotalToday = liveSteps.active ? liveBaseToday + liveSteps.steps : 0;
   const pantomimeStepsToday = pantomime?.dayStartMs === todayStart ? pantomime.steps : 0;
-  const stepCountToday = Math.max(pantomimeStepsToday, liveStepsToday, recordedStepsToday);
-  const pedometerStepsToday = stepMode === 'pedometer' ? liveStepsToday : 0;
+  const stepCountToday = Math.max(pantomimeStepsToday, liveStepsToday, recordedStepsToday, liveTotalToday);
+  const pedometerStepsToday = liveTotalToday;
   const progress = stepProgress(stepCountToday);
   const isDead = vitals?.lifeState === 'dead';
   // Just died on screen: Pip stays in the yard, lying where it fell, until the funeral opens.
@@ -123,14 +148,20 @@ export default function PetScreen() {
     if (pantomimeTimerRef.current) clearInterval(pantomimeTimerRef.current);
   }, []);
 
-  // Real pedometer: auto check-in once today's live count reaches the goal.
-  const pedometerGoalMet = stepMode === 'pedometer' && pedometerStepsToday >= DAILY_STEP_GOAL;
+  // Live walking: auto check-in once today's live total reaches the goal.
+  const pedometerGoalMet = liveSteps.active && pedometerStepsToday >= DAILY_STEP_GOAL;
   useEffect(() => {
     if (!pedometerGoalMet || fedToday || isDead) return;
-    recordDailySteps(todayStart, pedometerStepsToday);
+    const dayStartMs = todayStart;
+    const total = pedometerStepsToday;
+    const liveAtGoal = liveSteps.steps;
+    // Batched with the record so the count never shows the live steps twice, even for a frame.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot, guarded by fedToday
+    setLiveRecorded({ dayStartMs, liveSteps: liveAtGoal });
+    recordDailySteps(dayStartMs, total);
     void haptics.fed();
-    const timer = setTimeout(() => celebrate(`${pedometerStepsToday.toLocaleString()} steps — fed!`), 0);
-    return () => clearTimeout(timer);
+    // Not cleared on re-run: recording flips `fedToday`, which re-runs this effect at once.
+    setTimeout(() => celebrate(`${total.toLocaleString()} steps — fed!`), 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fire once per goal crossing, not per step
   }, [pedometerGoalMet, fedToday, isDead]);
 
@@ -304,11 +335,16 @@ export default function PetScreen() {
       />
 
       <View pointerEvents="box-none" style={[styles.topBar, { paddingTop: insets.top + 6 }]}>
-        <NameBadge
-          name={wishling.name}
-          species={traits.speciesTitle}
-          accentColor={isDead ? colors.statusGoneText : traits.accentColor}
-        />
+        <Pressable
+          disabled={!__DEV__}
+          onLongPress={() => setShowStepDebug((shown) => !shown)}
+          accessible={false}>
+          <NameBadge
+            name={wishling.name}
+            species={traits.speciesTitle}
+            accentColor={isDead ? colors.statusGoneText : traits.accentColor}
+          />
+        </Pressable>
         <View style={styles.topActions}>
           <IconBubble
             glyph={cameraMode === 'yard' ? '🔍' : '🏡'}
@@ -326,6 +362,17 @@ export default function PetScreen() {
       )}
 
       {toast && <SpeechBubble key={toast} text={toast} style={[styles.bubble, { top: insets.top + 84 }]} />}
+
+      {__DEV__ && showStepDebug && (
+        <LiveStepsDebugPanel
+          debug={liveSteps.debug}
+          stepMode={stepMode}
+          shownDayStartMs={todayStart}
+          baseSteps={liveBaseToday}
+          liveSteps={liveSteps.steps}
+          style={{ top: insets.top + 84 }}
+        />
+      )}
 
       <StatsSheet peek={peek} details={details} />
     </View>

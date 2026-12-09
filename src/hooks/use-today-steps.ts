@@ -14,8 +14,9 @@ export type DayStepCount = {
 /**
  * Steps for the current day, tagged with the day they were counted for.
  * - demo: the scripted step source, keyed by the *simulated* day.
- * - pedometer: Core Motion for the *real* calendar day, live-updated. After a time-skip the
- *   simulated day no longer matches, so callers must not auto-feed from it.
+ * - pedometer: Core Motion history for the *real* calendar day, read once (live walking comes
+ *   from useLiveSteps). After a time-skip the simulated day no longer matches, so callers
+ *   must ignore it rather than back-date real steps onto a skipped day.
  * Returns null until the first count for the requested day arrives (never a stale day's count).
  */
 export function useTodaySteps(
@@ -41,24 +42,18 @@ export function useTodaySteps(
   useEffect(() => {
     if (stepMode !== 'pedometer') return;
     let cancelled = false;
+    // History only: steps already walked earlier on the real calendar day. Live walking is
+    // counted by useLiveSteps, which adds onto whatever day is on screen.
     const realDayStart = startOfLocalDay(Date.now());
-    let baseline = 0;
     Pedometer.getStepCountAsync(new Date(realDayStart), new Date())
       .then((result) => {
-        if (cancelled) return;
-        baseline = result.steps;
-        setCount({ dayStartMs: realDayStart, steps: result.steps });
+        if (!cancelled) setCount({ dayStartMs: realDayStart, steps: result.steps });
       })
       .catch(() => {
-        // No history (e.g. permission revoked); the live watcher below still counts from now.
+        // No history (e.g. permission revoked); live walking still counts.
       });
-    // watchStepCount reports steps since subscribing, so add them to today's baseline.
-    const subscription = Pedometer.watchStepCount((result) => {
-      if (!cancelled) setCount({ dayStartMs: realDayStart, steps: baseline + result.steps });
-    });
     return () => {
       cancelled = true;
-      subscription.remove();
     };
   }, [stepMode]);
 

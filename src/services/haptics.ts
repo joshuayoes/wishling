@@ -26,6 +26,9 @@ export const haptics = {
   /** One pantomime footstep. Callers throttle with STEP_TICK_MIN_INTERVAL_MS. */
   stepTick: () => void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium),
 
+  /** One real footfall while walking. Light, since it fires every step. Callers throttle. */
+  liveStep: () => void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light),
+
   /** Fed: a step goal met or a manual check-in. */
   fed: async () => {
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
