@@ -2,8 +2,10 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { type MutableRefObject, useRef } from 'react';
 import * as THREE from 'three';
 
-import { type OrbitControllerState } from './orbitState';
+import { DEFAULT_ORBIT, type OrbitControllerState } from './orbitState';
 import { type SceneCameraMode } from './pipCondition';
+import { getTiltTarget } from './tiltBridge';
+import { isToyDragActive } from './yardBridge';
 
 interface CameraRigProps {
   orbitRef: MutableRefObject<OrbitControllerState>;
@@ -50,12 +52,23 @@ export function CameraRig({ orbitRef, mode = 'yard', focusRef }: CameraRigProps)
       lookTargetRef.current.lerp(targetLook, travelDamping);
     }
 
+    // Device tilt adds a small look-around on top of the orbit. Hold it still while a toy is
+    // held, so the thing under your finger doesn't slide away.
+    if (!isToyDragActive()) {
+      const tilt = getTiltTarget();
+      const tiltDamping = 1 - Math.exp(-Math.min(delta, 0.05) * 8);
+      orbit.tiltAzimuth += (tilt.azimuth - orbit.tiltAzimuth) * tiltDamping;
+      orbit.tiltPolar += (tilt.polar - orbit.tiltPolar) * tiltDamping;
+    }
+    const azimuth = orbit.currentAzimuth + orbit.tiltAzimuth;
+    const polar = Math.max(DEFAULT_ORBIT.minPolar, Math.min(DEFAULT_ORBIT.maxPolar, orbit.currentPolar + orbit.tiltPolar));
+
     const lookTarget = lookTargetRef.current;
     const radius = baseRadiusRef.current * orbit.currentZoom;
-    const sinPhi = Math.sin(orbit.currentPolar);
-    const cosPhi = Math.cos(orbit.currentPolar);
-    const sinTheta = Math.sin(orbit.currentAzimuth);
-    const cosTheta = Math.cos(orbit.currentAzimuth);
+    const sinPhi = Math.sin(polar);
+    const cosPhi = Math.cos(polar);
+    const sinTheta = Math.sin(azimuth);
+    const cosTheta = Math.cos(azimuth);
 
     camera.position.set(
       lookTarget.x + radius * sinPhi * sinTheta,

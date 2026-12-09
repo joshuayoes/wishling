@@ -1,12 +1,24 @@
 'use dom';
 
-import { useEffect, useRef } from 'react';
+import { type DOMImperativeFactory, useDOMImperativeHandle } from 'expo/dom';
+import { type Ref, useEffect, useRef } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { PipSceneView } from '@/components/PipSceneView';
 import type { PipLook } from '@/domain/traits';
 import type { PipCondition, SceneCameraMode, ScenePhase } from '@/scene/pipCondition';
+import { setTiltTarget } from '@/scene/tiltBridge';
 import type { YardHapticKind } from '@/scene/yardInteractionState';
+
+/**
+ * Imperative calls from native. `setTilt` runs about 20 times a second while the phone moves,
+ * so it goes through the handle (one small injected call) instead of props, which would
+ * re-send every prop and re-render the scene tree each time.
+ */
+export interface PipStageDomHandle extends DOMImperativeFactory {
+  /** (azimuth, polar) in radians; bridge values arrive as JSON. */
+  setTilt: (...args: Parameters<DOMImperativeFactory[string]>) => void;
+}
 
 type PipStageDomProps = {
   hunger: number;
@@ -24,6 +36,7 @@ type PipStageDomProps = {
   /** Native action: yard-play haptics (expo-haptics is a no-op inside the WebView). */
   onHaptic?: (kind: YardHapticKind) => Promise<void>;
   dom?: import('expo/dom').DOMProps;
+  ref?: Ref<PipStageDomHandle>;
 };
 
 /**
@@ -43,7 +56,15 @@ export default function PipStageDom({
   look,
   onFps,
   onHaptic,
+  ref,
 }: PipStageDomProps) {
+  useDOMImperativeHandle(
+    ref ?? null,
+    () => ({
+      setTilt: (azimuth, polar) => setTiltTarget(Number(azimuth), Number(polar)),
+    }),
+    []
+  );
   const conditionRef = useRef<PipCondition>({ hunger, isDead });
   useEffect(() => {
     conditionRef.current = { hunger, isDead };

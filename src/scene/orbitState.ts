@@ -7,6 +7,9 @@ export interface OrbitControllerState {
   currentZoom: number;
   isDragging: boolean;
   hasInteracted: boolean;
+  /** Device-tilt look-around (radians) the camera currently applies on top of the orbit, eased toward tiltBridge's target. */
+  tiltAzimuth: number;
+  tiltPolar: number;
 }
 
 export const DEFAULT_ORBIT = {
@@ -29,6 +32,8 @@ export function createInitialOrbitState(): OrbitControllerState {
     currentZoom: DEFAULT_ORBIT.zoom,
     isDragging: false,
     hasInteracted: false,
+    tiltAzimuth: 0,
+    tiltPolar: 0,
   };
 }
 

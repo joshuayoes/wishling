@@ -1,13 +1,16 @@
+import { useCallback, useRef } from 'react';
 import { LogBox, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import type { TiltOffset } from '@/domain/tilt';
 import type { PipLook } from '@/domain/traits';
+import { useDeviceTilt } from '@/hooks/use-device-tilt';
 import type { SceneCondition } from '@/domain/wishling';
 import type { SceneCameraMode, ScenePhase } from '@/scene/pipCondition';
 import type { YardHapticKind } from '@/scene/yardInteractionState';
 import { haptics } from '@/services/haptics';
 
-import PipStageDom from './PipStageDom';
+import PipStageDom, { type PipStageDomHandle } from './PipStageDom';
 
 // Expo's DOM wrapper pushes props with injectJavaScript before the native DomWebView is
 // attached; that first call rejects, and the props are re-sent on load. Harmless race.
@@ -22,6 +25,11 @@ export type PipStageProps = {
   showHud?: boolean;
   /** Per-wish look from `lookForWish`. Omitted = Pip's default look. */
   look?: PipLook;
+  /**
+   * Tilt the phone to look around the yard. Off by default (setup, the hatch); the pet screen
+   * turns it on while Pip is alive and not falling. Re-centres whenever the camera mode changes.
+   */
+  tiltEnabled?: boolean;
   /** Spike instrumentation only. */
   onFps?: (framesPerSecond: number) => void;
 };
@@ -30,11 +38,28 @@ export type PipStageProps = {
  * The only API the app uses to show Pip. Today it renders the 3D backyard in a DOM
  * component; swap the body for a 2D diorama or a native renderer without touching callers.
  */
-export function PipStage({ condition, cameraMode, phase = 'pet', showHud = false, look, onFps }: PipStageProps) {
+export function PipStage({
+  condition,
+  cameraMode,
+  phase = 'pet',
+  showHud = false,
+  look,
+  tiltEnabled = false,
+  onFps,
+}: PipStageProps) {
   const insets = useSafeAreaInsets();
+  const domRef = useRef<PipStageDomHandle>(null);
+  const sendTilt = useCallback((offset: TiltOffset) => {
+    // The handle's methods only exist once the WebView has loaded and registered them; until
+    // then drop the update (the scene starts at zero tilt anyway).
+    const setTilt = domRef.current?.setTilt;
+    if (typeof setTilt === 'function') setTilt(offset.azimuth, offset.polar);
+  }, []);
+  useDeviceTilt(tiltEnabled && phase === 'pet', `${cameraMode}:${phase}`, sendTilt);
   return (
     <View style={styles.stage}>
       <PipStageDom
+        ref={domRef}
         hunger={condition.hunger}
         isDead={condition.isDead}
         cameraMode={cameraMode}

@@ -8,7 +8,7 @@ import { LiveStepsDebugPanel } from '@/components/LiveStepsDebugPanel';
 import { PipStage } from '@/components/PipStage';
 import { StatsSheet } from '@/components/StatsSheet';
 import { GraveVeil } from '@/components/GraveVeil';
-import { Button, IconBubble, NameBadge, palette, SpeechBubble } from '@/components/ui';
+import { Button, IconBubble, NameBadge, palette, SpeechBubble, Wordmark } from '@/components/ui';
 import { wishUsesSteps } from '@/domain/permissions';
 import { createSimulatedStepSource, DAILY_STEP_GOAL } from '@/domain/steps';
 import { createDemoStepScript, stepProgress } from '@/domain/stepSync';
@@ -33,6 +33,9 @@ const PANTOMIME_PRESS_MS = 800;
 const PANTOMIME_DURATION_MS = 5000;
 const PANTOMIME_TICK_MS = 50;
 
+/** Height reserved at the top for the "Wishling" wordmark; the badge row sits under it. */
+const WORDMARK_ROW = 40;
+
 const LIFE_STATE_LABEL: Record<LifeState, string> = {
   thriving: 'Thriving',
   hungry: 'Hungry',
@@ -45,6 +48,21 @@ const TODAY_LABEL: Record<WishIntent, Record<TodayStatus, string>> = {
   start: { fulfilled: 'Wish kept today ✓', pending: 'Not yet today', violated: 'Missed today' },
   stop: { fulfilled: 'Kept today ✓', pending: 'So far so good', violated: 'Slipped today' },
 };
+
+/** Today chip: outlined while undecided, soft leaf when kept, soft rose when missed or slipped. */
+const TODAY_CHIP_TONE: Record<TodayStatus, 'outline' | 'kept' | 'missed'> = {
+  pending: 'outline',
+  fulfilled: 'kept',
+  violated: 'missed',
+};
+
+/** Below this health, the sheet adds a one-line nudge under the meters. */
+const NUDGE_BELOW_HEALTH = 40;
+
+function nudgeLine(name: string, intent: WishIntent, usesSteps: boolean): string {
+  if (intent === 'stop') return `${name} needs a good day.`;
+  return usesSteps ? `${name} needs a walk today.` : `${name} needs you today.`;
+}
 
 function healthColor(health: number, isDead: boolean): string {
   if (isDead) return palette.grey;
@@ -249,14 +267,18 @@ export default function PetScreen() {
 
   const memorialPeek = (
     <>
-      <Text maxFontSizeMultiplier={DISPLAY_MAX_FONT_SCALE} style={[styles.lifeState, { color: textColor }]}>Rest in peace, {wishling.name}</Text>
-      <Text style={styles.memorialLine}>
-        {/* Same day count as the obituary (rounded age), so the two never disagree. */}
-        They lived {countLabel(Math.max(1, Math.round(vitals.ageDays)), 'day')} and kept the wish{' '}
-        {countLabel(vitals.timesFed, 'day')}.
+      <Text
+        accessibilityRole="header"
+        maxFontSizeMultiplier={DISPLAY_MAX_FONT_SCALE}
+        style={[styles.lifeState, styles.memorialTitle]}>
+        {LIFE_STATE_LABEL.dead}
       </Text>
+      <Text maxFontSizeMultiplier={DISPLAY_MAX_FONT_SCALE} style={styles.memorialLine}>
+        {/* Same day count as the obituary (rounded age), so the two never disagree. */}
+        {wishling.name} lived {countLabel(Math.max(1, Math.round(vitals.ageDays)), 'day')}.
+      </Text>
+      <Button label="Read their story" variant="outline" onPress={openFuneral} testID="pet-funeral" />
       <Button label="Make a new wish" onPress={onStartOver} testID="pet-new-wish" />
-      <Button label="Read their story" variant="secondary" onPress={openFuneral} testID="pet-funeral" />
     </>
   );
 
@@ -266,7 +288,11 @@ export default function PetScreen() {
     <>
       <View style={styles.row}>
         <Text maxFontSizeMultiplier={DISPLAY_MAX_FONT_SCALE} style={[styles.lifeState, { color: textColor }]}>{LIFE_STATE_LABEL[vitals.lifeState]}</Text>
-        <Text maxFontSizeMultiplier={DISPLAY_MAX_FONT_SCALE} style={styles.todayChip}>{TODAY_LABEL[wishling.wish.intent][vitals.todayStatus]}</Text>
+        <Text
+          maxFontSizeMultiplier={DISPLAY_MAX_FONT_SCALE}
+          style={[styles.todayChip, styles[`todayChip_${TODAY_CHIP_TONE[vitals.todayStatus]}`]]}>
+          {TODAY_LABEL[wishling.wish.intent][vitals.todayStatus]}
+        </Text>
       </View>
       <Meter label="Health" value={`${Math.round(vitals.health)}`} fraction={vitals.health / 100} color={color} />
       {usesSteps && (
@@ -285,6 +311,11 @@ export default function PetScreen() {
             />
           </Animated.View>
         </Pressable>
+      )}
+      {vitals.health < NUDGE_BELOW_HEALTH && vitals.todayStatus !== 'fulfilled' && (
+        <Text maxFontSizeMultiplier={DISPLAY_MAX_FONT_SCALE} style={styles.nudge}>
+          {nudgeLine(wishling.name, wishling.wish.intent, usesSteps)}
+        </Text>
       )}
       {isStopWish ? (
         <View style={styles.buttonRow}>
@@ -332,10 +363,13 @@ export default function PetScreen() {
         cameraMode={cameraMode}
         phase={isDead && !isFalling ? 'memorial' : 'pet'}
         look={look}
+        tiltEnabled={!isDead && !isFalling}
         onFps={yardReady ? undefined : () => setYardReady(true)}
       />
 
-      <View pointerEvents="box-none" style={[styles.topBar, { paddingTop: insets.top + 6 }]}>
+      <Wordmark style={[styles.wordmark, { top: insets.top + 2 }]} />
+
+      <View pointerEvents="box-none" style={[styles.topBar, { paddingTop: insets.top + WORDMARK_ROW + 4 }]}>
         <Pressable
           disabled={!__DEV__}
           onLongPress={() => setShowStepDebug((shown) => !shown)}
@@ -348,21 +382,22 @@ export default function PetScreen() {
         </Pressable>
         <View style={styles.topActions}>
           <IconBubble
+            symbol={cameraMode === 'yard' ? 'magnifyingglass' : 'house.fill'}
             glyph={cameraMode === 'yard' ? '🔍' : '🏡'}
             accessibilityLabel={cameraMode === 'yard' ? `Follow ${wishling.name}` : 'Show the whole yard'}
             onPress={() => setCameraChoice({ mode: cameraMode === 'yard' ? 'pip' : 'yard', whileDead: isDead })}
           />
           {SHOW_DEMO_CONTROLS && !isDead && (
-            <IconBubble glyph="⏩" accessibilityLabel="Skip a day" onPress={onSkipDay} testID="pet-skip-day" />
+            <IconBubble symbol="forward.fill" glyph="⏩" accessibilityLabel="Skip a day" onPress={onSkipDay} testID="pet-skip-day" />
           )}
         </View>
       </View>
 
       {showWelcome && yardReady && !isDead && !toast && (
-        <SpeechBubble text={`Welcome home, ${wishling.name}!`} style={[styles.bubble, { top: insets.top + 84 }]} />
+        <SpeechBubble text={`Welcome home, ${wishling.name}!`} style={[styles.bubble, { top: insets.top + WORDMARK_ROW + 80 }]} />
       )}
 
-      {toast && <SpeechBubble key={toast} text={toast} style={[styles.bubble, { top: insets.top + 84 }]} />}
+      {toast && <SpeechBubble key={toast} text={toast} style={[styles.bubble, { top: insets.top + WORDMARK_ROW + 80 }]} />}
 
       {__DEV__ && showStepDebug && (
         <LiveStepsDebugPanel
@@ -371,7 +406,7 @@ export default function PetScreen() {
           shownDayStartMs={todayStart}
           baseSteps={liveBaseToday}
           liveSteps={liveSteps.steps}
-          style={{ top: insets.top + 84 }}
+          style={{ top: insets.top + WORDMARK_ROW + 80 }}
         />
       )}
 
@@ -412,7 +447,10 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
-  memorialLine: { ...type.body, color: colors.inkMuted },
+  memorialLine: { ...type.subtitle, color: colors.inkSoft, textAlign: 'center', marginTop: -6, marginBottom: 4 },
+  memorialTitle: { ...type.title, fontSize: 44, lineHeight: 50, color: colors.ink, textAlign: 'center' },
+  wordmark: { position: 'absolute' },
+  nudge: { ...type.subtitle, color: colors.inkSoft, textAlign: 'center' },
   screen: { flex: 1, backgroundColor: colors.sky },
   topBar: {
     position: 'absolute',
@@ -427,20 +465,23 @@ const styles = StyleSheet.create({
   topActions: { flexDirection: 'row', gap: 10 },
   bubble: { position: 'absolute', alignSelf: 'center', maxWidth: '86%' },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  lifeState: { ...type.heading, flexShrink: 1 },
+  lifeState: { ...type.title, fontSize: 32, lineHeight: 38, flexShrink: 1 },
   todayChip: {
     ...type.chip,
-    color: colors.chipInk,
-    backgroundColor: colors.chip,
+    fontSize: 15,
+    color: colors.ink,
     borderRadius: radii.pill,
     overflow: 'hidden',
-    paddingHorizontal: 12,
-    paddingVertical: 5,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
   },
+  todayChip_outline: { borderWidth: 2, borderColor: colors.line, backgroundColor: colors.surface },
+  todayChip_kept: { backgroundColor: colors.chipKept },
+  todayChip_missed: { backgroundColor: colors.chipMissed },
   meter: { gap: 6 },
   meterHeader: { flexDirection: 'row', justifyContent: 'space-between' },
-  meterLabel: { ...type.label, fontSize: 15, color: colors.inkMuted },
-  meterValue: { ...type.label, fontSize: 15, color: colors.ink },
+  meterLabel: { ...type.label, fontSize: 17, color: colors.ink },
+  meterValue: { ...type.label, fontFamily: type.stat.fontFamily, fontSize: 17, color: colors.ink },
   meterTrack: {
     height: 14,
     borderRadius: radii.pill,

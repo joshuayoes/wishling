@@ -41,7 +41,7 @@ export function GazetteShareButton({ facts, headline, obituaryText }: GazetteSha
       </View>
       <Button
         label={busy ? 'Preparing…' : ready ? 'Share the Gazette' : 'Still printing…'}
-        variant="secondary"
+        variant="outline"
         onPress={() => void onShare()}
         disabled={busy || !ready}
         testID="funeral-share"
