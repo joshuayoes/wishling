@@ -1,4 +1,4 @@
-import * as Haptics from 'expo-haptics';
+import { haptics } from '@/services/haptics';
 import { Slot, usePathname } from 'expo-router';
 import { useEffect } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -23,7 +23,7 @@ export default function SetupLayout() {
   const hatched = pathname.endsWith('/name');
 
   useEffect(() => {
-    if (hatched) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    if (hatched) void haptics.hatch();
   }, [hatched]);
 
   return (

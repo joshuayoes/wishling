@@ -1,4 +1,4 @@
-import * as Haptics from 'expo-haptics';
+import { haptics } from '@/services/haptics';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, TextInput } from 'react-native';
@@ -22,7 +22,7 @@ export default function NameScreen() {
 
   const openGate = () => {
     if (!canOpen) return;
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    void haptics.fed();
     adopt({ intent, goal }, name);
     const wishlingId = useWishlingStore.getState().wishling?.id;
     resetDraft();

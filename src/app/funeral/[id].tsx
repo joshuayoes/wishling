@@ -68,23 +68,37 @@ function plural(count: number, singular: string): string {
   return `${count} ${count === 1 ? singular : `${singular}s`}`;
 }
 
-/** A newspaper "photo" of the deceased: drawn, sepia, ✕ eyes, halo. Static so it's instant (no 3D cold start). */
-function Portrait({ name }: { name: string }) {
+function formatStoneDate(timestamp: number): string {
+  return new Date(timestamp).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+/** A newspaper "photo" of the grave: drawn in Views, sepia, static so it's instant (no 3D cold start). */
+function Gravestone({ name, bornAt, diedAt }: { name: string; bornAt: number; diedAt: number }) {
   return (
     <View style={styles.photoFrame}>
-      <View style={styles.photo} accessibilityLabel={`Portrait of ${name}`}>
-        <View style={styles.halo} />
-        <View style={[styles.leaf, styles.leafLeft]} />
-        <View style={[styles.leaf, styles.leafRight]} />
-        <View style={styles.pipBody}>
-          <View style={styles.eyes}>
-            <Text style={styles.eye}>✕</Text>
-            <Text style={styles.eye}>✕</Text>
-          </View>
-          <View style={styles.mouth} />
+      <View style={styles.photo} accessibilityLabel={`Gravestone of ${name}`}>
+        <View style={styles.stone}>
+          <Text style={styles.stoneRip}>RIP</Text>
+          <Text style={styles.stoneName} numberOfLines={1} adjustsFontSizeToFit>
+            {name}
+          </Text>
+          <Text style={styles.stoneDates}>
+            {formatStoneDate(bornAt)} –{'\n'}
+            {formatStoneDate(diedAt)}
+          </Text>
+        </View>
+        <View style={styles.sprout}>
+          <View style={[styles.sproutLeaf, styles.sproutLeafLeft]} />
+          <View style={[styles.sproutLeaf, styles.sproutLeafRight]} />
+          <View style={styles.sproutStem} />
+        </View>
+        <View style={styles.grass}>
+          {[-14, 10, -6, 16, -10, 8, -16, 12, -4, 14, -12, 6].map((tilt, index) => (
+            <View key={index} style={[styles.blade, { transform: [{ rotate: `${tilt}deg` }] }]} />
+          ))}
         </View>
       </View>
-      <Text style={styles.caption}>{name}, pictured in happier times.</Text>
+      <Text style={styles.caption}>Here lies {name}. The grass misses them already.</Text>
     </View>
   );
 }
@@ -137,7 +151,7 @@ export default function FuneralScreen() {
         <Text style={styles.section}>Obituaries</Text>
         <Text style={styles.headline}>{templateObituary(facts).headline}</Text>
 
-        <Portrait name={facts.name} />
+        <Gravestone name={facts.name} bornAt={facts.bornAt} diedAt={facts.diedAt} />
 
         <View style={styles.stats}>
           <Stat value={plural(facts.daysLived, 'day')} label="lived" />
@@ -213,25 +227,39 @@ const styles = StyleSheet.create({
     borderColor: newsprint.rule,
     alignItems: 'center',
     justifyContent: 'flex-end',
-    paddingBottom: 18,
     overflow: 'hidden',
   },
-  halo: { position: 'absolute', top: 14, width: 64, height: 16, borderRadius: 32, borderWidth: 3, borderColor: '#B9975B' },
-  leaf: { position: 'absolute', top: 30, width: 22, height: 40, borderRadius: 14, backgroundColor: '#7E8B67' },
-  leafLeft: { left: 92, transform: [{ rotate: '-28deg' }] },
-  leafRight: { left: 108, transform: [{ rotate: '24deg' }] },
-  pipBody: {
-    width: 96,
-    height: 86,
-    borderRadius: 48,
-    backgroundColor: '#C8A27C',
+  stone: {
+    width: 112,
+    height: 128,
+    marginBottom: -4,
+    borderTopLeftRadius: 56,
+    borderTopRightRadius: 56,
+    backgroundColor: '#9C978D',
+    borderWidth: 2,
+    borderColor: '#6F6A61',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
+    paddingTop: 22,
+    paddingHorizontal: 8,
+    gap: 3,
   },
-  eyes: { flexDirection: 'row', gap: 22 },
-  eye: { fontSize: 18, fontWeight: '700', color: '#3A2E24' },
-  mouth: { width: 18, height: 3, borderRadius: 2, backgroundColor: '#3A2E24' },
+  stoneRip: { fontFamily: SERIF, fontSize: 20, fontWeight: '700', letterSpacing: 3, color: '#3F3A33' },
+  stoneName: { fontFamily: SERIF, fontSize: 15, fontWeight: '700', color: '#2E2A25', maxWidth: 96 },
+  stoneDates: { fontFamily: SERIF, fontSize: 9, lineHeight: 12, color: '#3F3A33', textAlign: 'center' },
+  sprout: { position: 'absolute', bottom: 16, left: 152, width: 24, height: 30, alignItems: 'center' },
+  sproutStem: { position: 'absolute', bottom: 0, width: 3, height: 16, borderRadius: 2, backgroundColor: '#5E6E48' },
+  sproutLeaf: { position: 'absolute', top: 0, width: 11, height: 18, borderRadius: 8, backgroundColor: '#7E8B67' },
+  sproutLeafLeft: { left: 2, transform: [{ rotate: '-35deg' }] },
+  sproutLeafRight: { right: 2, transform: [{ rotate: '35deg' }] },
+  grass: {
+    width: '100%',
+    height: 18,
+    backgroundColor: '#8C946F',
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    alignItems: 'flex-start',
+  },
+  blade: { width: 4, height: 12, marginTop: -8, borderRadius: 2, backgroundColor: '#76805A' },
   caption: { fontFamily: SERIF, fontSize: 12, fontStyle: 'italic', color: newsprint.faded },
   stats: {
     flexDirection: 'row',

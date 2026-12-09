@@ -1,4 +1,4 @@
-import * as Haptics from 'expo-haptics';
+import { haptics } from '@/services/haptics';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
 
@@ -46,7 +46,7 @@ export function DeathWatcher() {
     const watchedItDie = seenAliveIdRef.current === wishling.id;
     if (watchedItDie && funeralOpenedForRef.current !== wishling.id) {
       funeralOpenedForRef.current = wishling.id;
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+      void haptics.heartbeatStop();
       router.push({ pathname: '/funeral/[id]', params: { id: wishling.id } });
     }
   }, [wishling, lifeState, simulatedNow, markDead, router]);

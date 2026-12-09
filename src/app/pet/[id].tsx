@@ -1,4 +1,4 @@
-import * as Haptics from 'expo-haptics';
+import { haptics, STEP_TICK_MIN_INTERVAL_MS } from '@/services/haptics';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -63,7 +63,8 @@ export default function PetScreen() {
   const recordDailySteps = useWishlingStore((state) => state.recordDailySteps);
   const simulatedNow = useSimulatedNow();
   const todaySteps = useTodaySteps(stepMode, wishling?.createdAt ?? null, simulatedNow);
-  const [cameraMode, setCameraMode] = useState<'yard' | 'pip'>('yard');
+  // A manual 🔍/🏡 choice applies only to the life phase it was made in (alive or memorial).
+  const [cameraChoice, setCameraChoice] = useState<{ mode: 'yard' | 'pip'; whileDead: boolean } | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [showWelcome, setShowWelcome] = useState(welcome === '1');
   const [pantomime, setPantomime] = useState<Pantomime | null>(null);
@@ -92,6 +93,11 @@ export default function PetScreen() {
     setTimeout(() => setToast(null), 2200);
   }
 
+  // The memorial opens zoomed in on the headstone (after "Rest in peace", or a cold launch into
+  // a dead pet); the living yard opens wide. The 🔍/🏡 toggle still works in both.
+  const cameraMode: 'yard' | 'pip' =
+    cameraChoice !== null && cameraChoice.whileDead === isDead ? cameraChoice.mode : isDead ? 'pip' : 'yard';
+
   // The welcome bubble's clock starts when the 3D yard draws its first frame, so a slow
   // cold start (seconds on device) doesn't eat the whole greeting.
   const [yardReady, setYardReady] = useState(false);
@@ -110,7 +116,7 @@ export default function PetScreen() {
   useEffect(() => {
     if (!pedometerGoalMet || fedToday || isDead) return;
     recordDailySteps(todayStart, pedometerStepsToday);
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    void haptics.fed();
     const timer = setTimeout(() => celebrate(`${pedometerStepsToday.toLocaleString()} steps — fed!`), 0);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fire once per goal crossing, not per step
@@ -127,20 +133,25 @@ export default function PetScreen() {
   const startPantomime = () => {
     if (pantomimeRunning || isDead || progress.metGoal) return;
     setPantomimeRunning(true);
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    haptics.tap();
     const dayStartMs = todayStart;
     const from = stepCountToday;
     const startedAt = Date.now();
     let lastThousand = Math.floor(from / 1000);
+    let lastTickAt = 0;
     pantomimeTimerRef.current = setInterval(() => {
       const elapsed = Math.min(1, (Date.now() - startedAt) / PANTOMIME_DURATION_MS);
       const eased = 1 - (1 - elapsed) ** 2;
       const steps = Math.round(from + (DAILY_STEP_GOAL - from) * eased);
       setPantomime({ dayStartMs, steps });
+      const now = Date.now();
+      if (elapsed < 1 && now - lastTickAt >= STEP_TICK_MIN_INTERVAL_MS) {
+        lastTickAt = now;
+        haptics.stepTick();
+      }
       const thousand = Math.floor(steps / 1000);
       if (thousand > lastThousand) {
         lastThousand = thousand;
-        Haptics.selectionAsync();
         Animated.sequence([
           Animated.timing(stepsPulse, { toValue: 1.06, duration: 70, useNativeDriver: true }),
           Animated.timing(stepsPulse, { toValue: 1, duration: 110, useNativeDriver: true }),
@@ -151,26 +162,26 @@ export default function PetScreen() {
         pantomimeTimerRef.current = null;
         setPantomimeRunning(false);
         recordDailySteps(dayStartMs, DAILY_STEP_GOAL);
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        void haptics.fed();
         celebrate(`${DAILY_STEP_GOAL.toLocaleString()} steps — ${wishling.name} ate!`);
       }
     }, PANTOMIME_TICK_MS);
   };
 
   const onCheckIn = () => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    void haptics.fed();
     checkIn('manual');
     celebrate(fedToday ? `Extra love for ${wishling.name}!` : `Checked in — ${wishling.name} ate!`);
   };
 
   const onSlip = () => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+    haptics.slip();
     reportSlip();
     celebrate(`${wishling.name} droops a little.`);
   };
 
   const onSkipDay = async () => {
-    Haptics.selectionAsync();
+    haptics.tap();
     const from = getSimulatedNow();
     skipDays(1);
     const to = getSimulatedNow();
@@ -288,7 +299,7 @@ export default function PetScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={cameraMode === 'yard' ? `Follow ${wishling.name}` : 'Show the whole yard'}
-            onPress={() => setCameraMode((mode) => (mode === 'yard' ? 'pip' : 'yard'))}
+            onPress={() => setCameraChoice({ mode: cameraMode === 'yard' ? 'pip' : 'yard', whileDead: isDead })}
             style={styles.smallPill}>
             <Text style={styles.smallPillLabel}>{cameraMode === 'yard' ? '🔍' : '🏡'}</Text>
           </Pressable>
