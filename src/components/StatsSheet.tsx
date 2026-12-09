@@ -28,6 +28,7 @@ export function StatsSheet({ peek, details }: StatsSheetProps) {
       toValue: nextExpanded ? 0 : collapsedOffset,
       useNativeDriver: true,
       friction: 9,
+      overshootClamping: true,
     }).start();
   };
 

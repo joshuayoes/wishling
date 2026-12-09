@@ -1,8 +1,9 @@
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View, type TextStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Button } from '@/components/ui';
 import { templateObituary, type ObituaryFacts } from '@/domain/obituary';
 import type { Wishling } from '@/domain/wishling';
 import { useSimulatedNow } from '@/hooks/use-simulated-now';
@@ -13,6 +14,16 @@ import { useWishlingStore } from '@/state/wishling';
 
 const SERIF = Platform.select({ ios: 'Georgia', default: 'serif' });
 const newsprint = { paper: '#F3EDE0', ink: '#1F1B16', faded: '#6B6257', rule: '#2B2620', photo: '#E2D8C5' };
+
+/**
+ * The whole page uses one serif and three text styles: bold headings (masthead and headline),
+ * regular body, and small faded meta for everything secondary.
+ */
+const gazetteType = {
+  heading: { fontFamily: SERIF, fontWeight: '700', color: newsprint.ink, textAlign: 'center' },
+  body: { fontFamily: SERIF, fontSize: 17, lineHeight: 25, color: newsprint.ink },
+  meta: { fontFamily: SERIF, fontSize: 13, lineHeight: 18, color: newsprint.faded },
+} satisfies Record<string, TextStyle>;
 
 /** Funny obituary: on-device text when we have it, otherwise the template rendered from today's facts. */
 function useObituary(wishling: Wishling | null, simulatedNow: number): { obituary: ObituaryText | null; facts: ObituaryFacts | null } {
@@ -126,9 +137,7 @@ export default function FuneralScreen() {
       <SafeAreaView style={styles.screen}>
         <Text style={styles.masthead}>The Backyard Gazette</Text>
         <Text style={styles.dateline}>This edition has already gone to print.</Text>
-        <Pressable accessibilityRole="button" style={styles.primaryButton} onPress={() => router.replace('/')}>
-          <Text style={styles.primaryLabel}>Back to the yard</Text>
-        </Pressable>
+        <Button label="Back to the yard" onPress={() => router.replace('/')} />
       </SafeAreaView>
     );
   }
@@ -178,12 +187,8 @@ export default function FuneralScreen() {
         {!typing && obituary !== null && <Text style={styles.service}>{service}</Text>}
 
         <View style={styles.actions}>
-          <Pressable accessibilityRole="button" style={styles.primaryButton} onPress={restInPeace} testID="funeral-rip">
-            <Text style={styles.primaryLabel}>Rest in peace</Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" style={styles.secondaryButton} onPress={makeNewWish} testID="funeral-new-wish">
-            <Text style={styles.secondaryLabel}>Make a new wish</Text>
-          </Pressable>
+          <Button label="Rest in peace" onPress={restInPeace} testID="funeral-rip" />
+          <Button label="Make a new wish" variant="secondary" onPress={makeNewWish} testID="funeral-new-wish" />
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -203,21 +208,17 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: newsprint.paper },
   page: { paddingHorizontal: 22, paddingTop: 8, paddingBottom: 32, gap: 12 },
   doubleRule: { borderTopWidth: 3, borderBottomWidth: 1, borderColor: newsprint.rule, height: 6 },
-  masthead: { fontFamily: SERIF, fontSize: 32, fontWeight: '700', color: newsprint.ink, textAlign: 'center', letterSpacing: 0.5 },
-  dateline: { fontFamily: SERIF, fontSize: 12, color: newsprint.faded, textAlign: 'center', fontStyle: 'italic' },
+  masthead: { ...gazetteType.heading, fontSize: 30 },
+  dateline: { ...gazetteType.meta, textAlign: 'center' },
   section: {
-    fontFamily: SERIF,
-    fontSize: 13,
-    color: newsprint.ink,
-    letterSpacing: 3,
-    textTransform: 'uppercase',
+    ...gazetteType.meta,
     textAlign: 'center',
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: newsprint.rule,
     paddingBottom: 6,
     marginTop: 6,
   },
-  headline: { fontFamily: SERIF, fontSize: 28, lineHeight: 33, fontWeight: '700', color: newsprint.ink, textAlign: 'center' },
+  headline: { ...gazetteType.heading, fontSize: 24, lineHeight: 30 },
   photoFrame: { alignItems: 'center', gap: 6 },
   photo: {
     width: 220,
@@ -243,7 +244,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     gap: 3,
   },
-  stoneRip: { fontFamily: SERIF, fontSize: 20, fontWeight: '700', letterSpacing: 3, color: '#3F3A33' },
+  stoneRip: { fontFamily: SERIF, fontSize: 20, fontWeight: '700', color: '#3F3A33' },
   stoneName: { fontFamily: SERIF, fontSize: 15, fontWeight: '700', color: '#2E2A25', maxWidth: 96 },
   stoneDates: { fontFamily: SERIF, fontSize: 9, lineHeight: 12, color: '#3F3A33', textAlign: 'center' },
   sprout: { position: 'absolute', bottom: 16, left: 152, width: 24, height: 30, alignItems: 'center' },
@@ -260,7 +261,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   blade: { width: 4, height: 12, marginTop: -8, borderRadius: 2, backgroundColor: '#76805A' },
-  caption: { fontFamily: SERIF, fontSize: 12, fontStyle: 'italic', color: newsprint.faded },
+  caption: { ...gazetteType.meta, fontStyle: 'italic' },
   stats: {
     flexDirection: 'row',
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -269,17 +270,13 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   stat: { flex: 1, alignItems: 'center' },
-  statValue: { fontFamily: SERIF, fontSize: 18, fontWeight: '700', color: newsprint.ink },
-  statLabel: { fontFamily: SERIF, fontSize: 12, color: newsprint.faded },
-  wishLine: { fontFamily: SERIF, fontSize: 14, fontStyle: 'italic', color: newsprint.ink, textAlign: 'center' },
-  body: { fontFamily: SERIF, fontSize: 17, lineHeight: 26, color: newsprint.ink, minHeight: 130 },
+  statValue: gazetteType.body,
+  statLabel: gazetteType.meta,
+  wishLine: { ...gazetteType.body, textAlign: 'center' },
+  body: { ...gazetteType.body, minHeight: 130 },
   pressing: { minHeight: 130, alignItems: 'center', justifyContent: 'center', gap: 8 },
-  pressingLabel: { fontFamily: SERIF, fontStyle: 'italic', color: newsprint.faded },
-  badge: { alignSelf: 'flex-start', fontSize: 12, color: newsprint.faded, borderWidth: StyleSheet.hairlineWidth, borderColor: newsprint.faded, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 },
-  service: { fontFamily: SERIF, fontSize: 14, fontStyle: 'italic', color: newsprint.faded },
+  pressingLabel: gazetteType.meta,
+  badge: { ...gazetteType.meta, alignSelf: 'flex-start', borderWidth: StyleSheet.hairlineWidth, borderColor: newsprint.faded, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 },
+  service: gazetteType.meta,
   actions: { gap: 10, marginTop: 10 },
-  primaryButton: { backgroundColor: newsprint.ink, borderRadius: 12, paddingVertical: 15, alignItems: 'center' },
-  primaryLabel: { color: newsprint.paper, fontSize: 17, fontWeight: '600' },
-  secondaryButton: { borderWidth: 1, borderColor: newsprint.ink, borderRadius: 12, paddingVertical: 15, alignItems: 'center' },
-  secondaryLabel: { color: newsprint.ink, fontSize: 17, fontWeight: '600' },
 });

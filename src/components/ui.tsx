@@ -10,12 +10,13 @@ import {
   type ViewStyle,
 } from 'react-native';
 import Animated, {
-  ReduceMotion,
+  Easing,
+  FadeIn,
+  Keyframe,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withSpring,
-  ZoomIn,
+  withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -54,8 +55,27 @@ export const palette = {
 /** Headline face: Fredoka Bold (rounded, from the mockups). */
 export const titleFont: TextStyle = { fontFamily: type.title.fontFamily };
 
-const PRESS_SCALE = 0.96;
-const SPRING = { damping: 14, stiffness: 320, mass: 0.6 };
+const PRESS_SCALE = 0.97;
+/** Press feedback: short and eased, no overshoot. */
+const PRESS_TIMING = { duration: 120, easing: Easing.out(Easing.quad) };
+
+const ENTER_DURATION_MS = 260;
+const ENTER_RISE = 8;
+
+/**
+ * Quiet arrival for overlays on the yard: fade in while rising a few points, eased out with no
+ * overshoot. Reduce Motion gets a plain fade.
+ */
+function useGentleEntering(delayMs = 0) {
+  const reduceMotion = useReducedMotion();
+  if (reduceMotion) return FadeIn.duration(200).delay(delayMs);
+  return new Keyframe({
+    0: { opacity: 0, transform: [{ translateY: ENTER_RISE }] },
+    100: { opacity: 1, transform: [{ translateY: 0 }], easing: Easing.out(Easing.cubic) },
+  })
+    .duration(ENTER_DURATION_MS)
+    .delay(delayMs);
+}
 
 /**
  * Pressable that squishes a little when held (Reanimated). Skips the squish when the user
@@ -94,7 +114,7 @@ export function Squishy({
   const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
   const pressTo = (value: number) => {
     if (reduceMotion) return;
-    scale.set(withSpring(value, SPRING));
+    scale.set(withTiming(value, PRESS_TIMING));
   };
   return (
     <Pressable
@@ -186,11 +206,12 @@ export function Sparkles({ color = colors.sparkle, style }: { color?: string; st
   );
 }
 
-/** Speech bubble with a soft rounded tail pointing down at the pet. Bounces in. */
+/** Speech bubble with a soft rounded tail pointing down at the pet. Fades up gently. */
 export function SpeechBubble({ text, style, dark = false }: { text: string; style?: StyleProp<ViewStyle>; dark?: boolean }) {
+  const entering = useGentleEntering();
   return (
     <Animated.View
-      entering={ZoomIn.springify().damping(12).reduceMotion(ReduceMotion.System)}
+      entering={entering}
       pointerEvents="none"
       accessibilityLiveRegion="polite"
       style={[styles.bubbleWrap, style]}>
@@ -205,11 +226,12 @@ export function SpeechBubble({ text, style, dark = false }: { text: string; styl
   );
 }
 
-/** Rounded name badge: "Clover / Trail Sprout". Bounces in on arrival. */
+/** Rounded name badge: "Clover / Trail Sprout". Fades up gently on arrival. */
 export function NameBadge({ name, species, accentColor }: { name: string; species: string; accentColor: string }) {
+  const entering = useGentleEntering(120);
   return (
     <Animated.View
-      entering={ZoomIn.springify().damping(13).delay(120).reduceMotion(ReduceMotion.System)}
+      entering={entering}
       accessible
       accessibilityLabel={`${name}, ${species}`}
       style={[styles.badge, { borderColor: accentColor }]}>

@@ -44,6 +44,30 @@ interface PipEntityProps {
   look?: PipLook;
 }
 
+/** Lying on its side: roll (radians) and the lift that keeps the rolled body on the grass. */
+const DEAD_ROLL = 1.45;
+const DEAD_LIFT = 0.4;
+const FALL_SECONDS = 0.9;
+/** Share of the fall spent toppling; the rest is a small settle after it hits the ground. */
+const FALL_IMPACT_SHARE = 0.7;
+const FALL_SETTLE_AMOUNT = 0.05;
+
+/**
+ * 0 → 1 over the fall: toppling speeds up like it's tipping under its own weight, then one
+ * tiny settle back and down. Clamped to 1 afterwards (and for a pet that was already dead).
+ */
+function fallProgress(secondsSinceDeath: number): number {
+  const progress = secondsSinceDeath / FALL_SECONDS;
+  if (progress >= 1) return 1;
+  if (progress <= 0) return 0;
+  if (progress < FALL_IMPACT_SHARE) {
+    const topple = progress / FALL_IMPACT_SHARE;
+    return topple * topple;
+  }
+  const settle = (progress - FALL_IMPACT_SHARE) / (1 - FALL_IMPACT_SHARE);
+  return 1 - Math.sin(settle * Math.PI) * FALL_SETTLE_AMOUNT;
+}
+
 function describeCondition(sadness: number, isDead: boolean, fallback: string): string {
   if (isDead) return 'Resting forever';
   if (sadness >= 0.85) return 'Fading…';
@@ -108,6 +132,12 @@ export function PipEntity({
   const shadowRef = useRef<THREE.Mesh>(null);
 
   const aiRef = useRef(createInitialPipState());
+  /**
+   * Clock time Pip died on screen (drives the fall), or -Infinity when it was already dead on
+   * mount (lie still, no replayed fall). null while alive.
+   */
+  const deathStartedAtRef = useRef<number | null>(null);
+  const seenAliveRef = useRef(false);
   const hudSyncTimerRef = useRef(0);
   const pointerStrokeRef = useRef<{ lastX: number; lastZ: number; moved: number } | null>(
     null
@@ -238,6 +268,13 @@ export function PipEntity({
     const pip = aiRef.current;
     const condition = conditionRef?.current ?? HEALTHY_CONDITION;
     const isDead = condition.isDead;
+    if (!isDead) {
+      seenAliveRef.current = true;
+      deathStartedAtRef.current = null;
+    } else if (deathStartedAtRef.current === null) {
+      deathStartedAtRef.current = seenAliveRef.current ? t : -Infinity;
+    }
+    const fall = isDead ? fallProgress(t - (deathStartedAtRef.current ?? -Infinity)) : 0;
     const sadness = isDead ? 1 : THREE.MathUtils.clamp(condition.hunger, 0, 1);
     // Past this point Pip is too weak to wander or play: it just sits (petting only gets a wiggle).
     const isTooWeak = isDead || sadness > MUTED_PLAY_SADNESS;
@@ -283,8 +320,8 @@ export function PipEntity({
       );
       rootRef.current.rotation.set(yard.tireSwing.angleX * 0.85, 0.25, yard.tireSwing.angleZ * 0.85);
     } else {
-      rootRef.current.position.set(pip.x, isDead ? 0.4 : 0, pip.z);
-      rootRef.current.rotation.set(0, pip.facing, isDead ? 1.45 : 0);
+      rootRef.current.position.set(pip.x, DEAD_LIFT * fall, pip.z);
+      rootRef.current.rotation.set(0, pip.facing, DEAD_ROLL * fall);
     }
 
     // Grey-out: multiply every vertex-coloured Pip material toward a sick tint
@@ -488,7 +525,7 @@ export function PipEntity({
     if (shadowRef.current) {
       shadowRef.current.visible = !isSwinging;
       const shadowScale = Math.max(0.58, 1 - bounceY * 0.55);
-      shadowRef.current.scale.set(shadowScale * (isDead ? 1.5 : 1), shadowScale, 1);
+      shadowRef.current.scale.set(shadowScale * (1 + fall * 0.5), shadowScale, 1);
     }
   });
 

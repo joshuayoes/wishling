@@ -18,6 +18,7 @@ import type { LifeState, TodayStatus, WishIntent } from '@/domain/wishling';
 import { useSimulatedNow } from '@/hooks/use-simulated-now';
 import { useTodaySteps } from '@/hooks/use-today-steps';
 import { getSimulatedNow, useClockStore } from '@/state/clock';
+import { useDeathBeatStore } from '@/state/deathBeat';
 import { useWishlingStore } from '@/state/wishling';
 import { colors, DISPLAY_MAX_FONT_SCALE, radii, type } from '@/theme';
 
@@ -96,6 +97,8 @@ export default function PetScreen() {
   const pedometerStepsToday = stepMode === 'pedometer' ? liveStepsToday : 0;
   const progress = stepProgress(stepCountToday);
   const isDead = vitals?.lifeState === 'dead';
+  // Just died on screen: Pip stays in the yard, lying where it fell, until the funeral opens.
+  const isFalling = useDeathBeatStore((state) => state.fallingId !== null && state.fallingId === wishling?.id);
 
   function celebrate(message: string) {
     setToast(message);
@@ -295,7 +298,7 @@ export default function PetScreen() {
       <PipStage
         condition={hungerToSceneCondition(vitals)}
         cameraMode={cameraMode}
-        phase={isDead ? 'memorial' : 'pet'}
+        phase={isDead && !isFalling ? 'memorial' : 'pet'}
         look={look}
         onFps={yardReady ? undefined : () => setYardReady(true)}
       />
