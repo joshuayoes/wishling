@@ -27,60 +27,75 @@ You make a wish ("start: walk 10,000 steps a day") and it hatches a pet, **Pip**
 - TypeScript `strict`. Descriptive type names (no single-letter generics). `Array<Type>`, never `Type[]`.
 
 ### 1.2 Data model as built: store facts, derive everything
-`src/domain/wishling.ts`. Health is never stored; a pure function derives it from check-ins and the simulated clock.
+`src/domain/wishling.ts`. Health is never stored; a pure function replays it from check-ins, step records and the simulated clock (Carter's "review evidence" loop).
 
 ```ts
 type Wish = { intent: 'start' | 'stop'; goal: string };   // demo: { intent: 'start', goal: 'walk 10,000 steps a day' }
 type CheckIn = {
   at: number;                                   // simulated epoch ms
-  source: 'manual' | 'steps' | 'photo';
+  source: 'manual' | 'steps' | 'photo' | 'slip'; // 'slip' = "I slipped" on a stop wish
   stepCount?: number;
   note?: string;
   photoUri?: string;
 };
+type DailyStepRecord = { dayStartMs: number; steps: number }; // evidence: makes a short day "violated", not "missing"
 type Wishling = {
   id: string;
-  name: string;                                 // "Pip"
+  name: string;                                 // any name the user types
   wish: Wish;
   species: 'pip';
   createdAt: number;
   checkIns: Array<CheckIn>;
+  dailySteps: Array<DailyStepRecord>;           // one per day, larger count wins
   diedAt: number | null;                        // stamped once, never cleared
   eulogy: string | null;                        // pre-warmed text
   eulogySource: 'onDevice' | 'template' | null;
 };
+type DayOutcome = 'fulfilled' | 'violated' | 'missing';
 type WishlingVitals = {
-  hunger: number;                               // 0–100, continuous
+  health: number;                               // 0–100
+  hunger: number;                               // 100 − health
   daysSinceFed: number;
   lifeState: 'thriving' | 'hungry' | 'starving' | 'dying' | 'dead';
   stage: 'egg' | 'baby' | 'adult' | 'elder';
-  timesFed: number;
-  longestStreakDays: number;
+  todayStatus: 'fulfilled' | 'violated' | 'pending';
+  timesFed: number;                             // fulfilled days
+  longestStreakDays: number;                    // consecutive fulfilled days
   ageDays: number;
 };
 
 function deriveWishlingVitals(wishling: Wishling, simulatedNow: number): WishlingVitals; // src/domain/vitals.ts
-function hungerToSceneCondition(vitals: WishlingVitals): { hunger: number; isDead: boolean }; // 0..1, feeds PipStage
+function classifyDays(wishling: Wishling, simulatedNow: number): Array<{ dayStartMs: number; outcome: DayOutcome; steps?: number }>; // for the obituary
+function hungerToSceneCondition(vitals: WishlingVitals): { hunger: number; isDead: boolean }; // hunger = (100 − health) / 100, feeds PipStage
 ```
 
-- **At most one feeding per local calendar day.** Extra check-ins that day are kept but don't count again.
-- **Hatching counts as a feeding**, so a new egg isn't born hungry.
-- **Death is permanent.** `hasNewlyDied()` triggers the death watcher; `markDead()` stamps `diedAt = last feeding + 10 days` (not "now"), so dates stay honest after a big time-skip. Once dead, all stats freeze at `diedAt`.
-- **Stores** (`src/state/`): `useClockStore` (`skipOffsetMs`, `simulatedNow()`, `skipDays`, `reset`) and `useWishlingStore` (`wishling | null`, `adopt`, `checkIn`, `applySteps`, `markDead`, `setEulogy`, `seedDemo`, `reset`). Both persist via Zustand `persist` → `expo-sqlite/kv-store`.
-- **Demo seed:** `createDemoWishling()` gives Pip a 5-day streak, thriving.
+- **Death is permanent.** `hasNewlyDied()` triggers the death watcher; `markDead()` stamps `diedAt` = **the end of the day that took health to 0** (or the moment of a fatal slip today), not "now", so dates stay honest after a big time-skip. Once dead, all stats freeze.
+- **Stores** (`src/state/`): `useClockStore` (`skipOffsetMs`, `simulatedNow()`, `skipDays`, `reset`) and `useWishlingStore` (`wishling | null`, `stepMode`, `adopt`, `checkIn`, `reportSlip`, `recordDailySteps` (alias `applySteps`), `syncSteps`, `markDead`, `setEulogy`, `seedDemo`, `reset`). Both persist via Zustand `persist` → `expo-sqlite/kv-store`; the pet store is at version 2 (v1 pets get `dailySteps: []`).
+- **Demo seed:** `createDemoWishling()` gives Pip a 5-day streak at health 100.
 
-### 1.3 Simulated time, decay & steps
+### 1.3 Simulated time, the health ledger & steps
 - `simulatedNow = Date.now() + skipOffsetMs`. A dev **time-skip** control (+1 day, +1 week, fast-forward at 1 real s = 6 simulated h, Reset). Fast-forward **auto-pauses at "dying"** so the death is deliberate.
-- **Steps feed Pip** (`src/domain/steps.ts`): `DAILY_STEP_GOAL = 10_000`. `applyDailySteps()` adds a `'steps'` check-in (recorded at **noon** that day) when the goal is met and the day isn't already fed; 9,999 doesn't count. After a time-skip, `completedDayStartsBetween()` lists the days to backfill.
-- **Step sources** implement `DailyStepSource.getStepsForDay(dayStart, dayEnd)`: expo-sensors `Pedometer` on a device, `createSimulatedStepSource(script)` on the Simulator and in the demo script.
+- **One period = one local day.** Each finished day since hatching is judged:
 
-| Whole days unfed | `lifeState` | Visual (3D) |
+| Wish | Fulfilled | Violated | Missing |
+|---|---|---|---|
+| start ("walk 10,000 steps") | any manual/photo/steps check-in, or recorded steps ≥ 10,000 | steps recorded but < 10,000, no check-in | no steps recorded, no check-in |
+| stop ("stop doomscrolling") | no `'slip'` that day | a `'slip'` check-in | — |
+
+- **Today** counts only once it's decided: a start wish the moment it's fulfilled (instant reward), a stop wish the moment you slip. Otherwise it's `pending`.
+- **Health** starts at **60**. Fulfilled **+15** (cap 100), violated **−20**, missing **±0**. Dead at **≤ 0**.
+- **Steps** (`src/domain/steps.ts`): `DAILY_STEP_GOAL = 10_000`. `applyDailySteps()` records the day's total (keeping the larger count, so a backfill never erases the pantomimed walk) and adds a `'steps'` check-in at **noon** when the goal is met; 9,999 doesn't count. After a time-skip, `syncStepsBetween()` backfills every finished day.
+- **Step sources** implement `DailyStepSource.getStepsForDay(dayStart, dayEnd)`: expo-sensors `Pedometer` on a device, `createSimulatedStepSource(script)` on the Simulator and in the demo. The demo script scripts no goal days: the goal is reached by the **pantomimed walk**, and every other day is a deterministic short day of 2,000–3,999 steps.
+
+| Health | `lifeState` | Visual (3D) |
 |---|---|---|
-| 0–1 | thriving | bouncy, wanders |
-| 2–3 | hungry | slower, HUD yellow |
-| 4–6 | starving | droop + greying, HUD orange |
-| 7–9 | dying | sits, heavy grey, ears down, heartbeat haptic |
-| ≥ 10 | dead | rolls over, ✕ eyes → funeral |
+| 70–100 | thriving | bouncy, wanders |
+| 40–69 | hungry | slower, HUD yellow (a fresh hatch starts here at 60) |
+| 20–39 | starving | droop + greying, HUD orange |
+| 1–19 | dying | sits, heavy grey, ears down, heartbeat haptic |
+| ≤ 0 | dead | rolls over, ✕ eyes → funeral |
+
+**Demo arc** (tested in `stepSync.test.ts`): hatch + pantomimed walk → 75 thriving. Each "Skip a day" closes the previous day: skip 1 → 75 (hatch day fulfilled), skip 2 → 55 hungry, skip 3 → 35 starving, skip 4 → 15 dying, skip 5 → dead. Missing days (manual mode, no check-in) never hurt Pip.
 
 Stage from age: egg → baby at 1 day, adult at 14, elder at 60.
 
