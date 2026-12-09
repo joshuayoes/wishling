@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View, type TextStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { GazetteShareButton } from '@/components/gazette/GazetteShareButton';
 import { Button } from '@/components/ui';
 import { templateObituary, type ObituaryFacts } from '@/domain/obituary';
 import type { Wishling } from '@/domain/wishling';
@@ -188,6 +189,7 @@ export default function FuneralScreen() {
 
         <View style={styles.actions}>
           <Button label="Rest in peace" onPress={restInPeace} testID="funeral-rip" />
+          <GazetteShareButton facts={facts} headline={templateObituary(facts).headline} obituaryText={obituary?.text ?? null} />
           <Button label="Make a new wish" variant="secondary" onPress={makeNewWish} testID="funeral-new-wish" />
         </View>
       </ScrollView>

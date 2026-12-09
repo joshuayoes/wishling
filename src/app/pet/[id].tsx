@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LiveStepsDebugPanel } from '@/components/LiveStepsDebugPanel';
 import { PipStage } from '@/components/PipStage';
 import { StatsSheet } from '@/components/StatsSheet';
+import { GraveVeil } from '@/components/GraveVeil';
 import { Button, IconBubble, NameBadge, palette, SpeechBubble } from '@/components/ui';
 import { wishUsesSteps } from '@/domain/permissions';
 import { createSimulatedStepSource, DAILY_STEP_GOAL } from '@/domain/steps';
@@ -122,7 +123,7 @@ export default function PetScreen() {
   const pedometerStepsToday = liveTotalToday;
   const progress = stepProgress(stepCountToday);
   const isDead = vitals?.lifeState === 'dead';
-  // Just died on screen: Pip stays in the yard, lying where it fell, until the funeral opens.
+  // Just died on screen: Pip stays in the yard, lying where it fell, until the dusk brings the grave.
   const isFalling = useDeathBeatStore((state) => state.fallingId !== null && state.fallingId === wishling?.id);
 
   function celebrate(message: string) {
@@ -375,6 +376,7 @@ export default function PetScreen() {
       )}
 
       <StatsSheet peek={peek} details={details} />
+      <GraveVeil />
     </View>
   );
 }
