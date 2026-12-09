@@ -331,6 +331,7 @@ export default function PetScreen() {
         cameraMode={cameraMode}
         phase={isDead && !isFalling ? 'memorial' : 'pet'}
         look={look}
+        tiltEnabled={!isDead && !isFalling}
         onFps={yardReady ? undefined : () => setYardReady(true)}
       />
 
