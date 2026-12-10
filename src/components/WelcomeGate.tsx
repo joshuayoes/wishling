@@ -3,6 +3,7 @@ import { StyleSheet } from 'react-native';
 import Animated, { FadeOut } from 'react-native-reanimated';
 
 import { GardenWelcome } from '@/components/GardenWelcome';
+import { useWelcomeStore } from '@/state/welcome';
 
 /** How long the poster fades away after Start, so the yard behind it is revealed gently. */
 const EXIT_FADE_MS = 450;
@@ -16,13 +17,14 @@ const EXIT_FADE_MS = 450;
  */
 export function WelcomeGate() {
   const [opening, setOpening] = useState(false);
-  const [welcomed, setWelcomed] = useState(false);
+  // Shared so the demo-seed link can skip the poster too.
+  const welcomed = useWelcomeStore((state) => state.welcomed);
 
   if (welcomed) return null;
 
   const enter = () => {
     setOpening(true);
-    setWelcomed(true);
+    useWelcomeStore.getState().dismiss();
   };
 
   return (
