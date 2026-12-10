@@ -44,3 +44,9 @@ example
 
 # EAS remote simulator session tokens
 .env.eas-simulator
+
+# Claude Code agent worktrees
+.claude/worktrees/
+
+# Generated mock images (~92 MB, kept out of git)
+docs/mocks/

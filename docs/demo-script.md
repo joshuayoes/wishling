@@ -2,7 +2,7 @@
 
 **Team:** No Sleep Til Tokens (Josh + Carter) · **Device:** Josh's iPhone, venue Wi-Fi
 
-**Bottom line:** plant a wish → Pip hatches → we walk to feed him → we "skip" five days of life → he dies and gets a grave → the Backyard Gazette runs his obituary, written on the phone, and we share it. Then we close on a new wish that hatches a different Pip.
+**Bottom line:** Carter's welcome screen → **Start** → plant a wish → Pip hatches → we walk to feed him → we "skip" five days of life → he dies and gets a grave → the Backyard Gazette runs his obituary, written on the phone, and we share it. Then we close on a new wish that hatches a different Pip.
 
 - **Josh drives** the phone. **Carter narrates** and reads the obituary.
 - Everything below is in the build on Josh's phone.
@@ -10,6 +10,8 @@
 ---
 
 ## 1. Hook (0:00–0:15)
+
+The app opens on Carter's **garden welcome screen**, with Pip waving at the gate. Carter delivers the hook over it; Josh taps **Start** on the last line.
 
 > **Carter:** "Most New Year's resolutions are dead by February. Nobody notices. We thought: what if someone did?"
 >
@@ -21,11 +23,11 @@
 
 | Time | Drives | Tap | Say | Audience sees |
 |---|---|---|---|---|
-| 0:15 | Josh | Keep **Start doing**, type *Walk 10,000 steps a day* → **Continue** | **Josh:** "Step one: plant a wish. Mine is ten thousand steps a day. Ambitious, I know." | "Plant a wish" card, camera close on the egg in the 3D yard |
+| 0:15 | Josh | Tap **Start** on the welcome screen. Keep **Start doing**, type *Walk 10,000 steps a day* → **Continue** | **Josh:** "Step one: plant a wish. Mine is ten thousand steps a day. Ambitious, I know." | "Plant a wish" card, camera close on the egg in the 3D yard |
 | 0:30 | Josh | **Allow** on Motion & steps → iOS prompt → Allow → **Continue** | **Carter:** "It read the wish and asked only for what it needs. Steps, so motion. No location, no camera. That's worked out on the phone." | "Connect your walk": Motion & steps plus Check in by hand, no Location row |
 | 0:45 | Josh | Name it **Pip** → **Open the garden gate** | **Josh:** "Every pet needs a name. This one's Pip." | The egg wobbles, cracks and bursts. Pip pops out. A strong hatch buzz. |
 | 0:55 | — | — | **Carter:** "Meet Pip, a Trail Sprout. Your wish decides what kind of creature you get." | "Welcome home, Pip!" bubble, Pip / Trail Sprout badge |
-| 1:00 | Josh | Stroke Pip, throw the ball, tap the tire swing. Tilt the phone. | **Josh:** "He's a real pet. He likes pets." "Playing helps a little, but it won't feed him." "Tilt the phone and you can look around the yard." | Hearts, ball chase, swing. "+2 ❤️". The camera follows the tilt. |
+| 1:00 | Josh | Stroke Pip, throw the ball, tap the tire swing. Tilt the phone. | **Josh:** "He's a real pet. He likes pets." "Playing helps a little, but it won't feed him." "Tilt the phone and you can look around the yard." | Hearts, ball chase, swing. "+2 ❤️". The camera follows the tilt. **Sounds:** a coo on petting, a swing creak, footsteps as Pip walks. |
 | 1:20 | Josh | Pull up the sheet. **Walk 5–6 real steps across the stage.** | **Josh:** "But what he really eats is steps. Watch the counter." | Steps today ticks up with each step, a light buzz per step |
 | 1:30 | Josh | **Long-press the steps counter** until 10,000 | **Josh:** "I don't have time for ten thousand on stage, so here's my pantomime of a very productive afternoon." | The counter races to 10,000 → **Thriving · 75**, "Checked in — Pip ate!" |
 | 1:40 | Josh | Tap **⏩** once, then again | **Carter:** "Then life happens. Day one, still good. Day two…" | 75 · Thriving → 55 · Hungry |
@@ -52,16 +54,17 @@
 | Wi-Fi drops (the phone loads code from Josh's Mac) | If the app is already open, keep going; the loaded app keeps working. If it shows a red error or the dev launcher, switch the phone to Josh's hotspot, reopen Wishling, and keep talking. Rehearse this once. |
 | A stray tap (wrong screen, extra skip) | Laugh it off ("he's a fragile guy"). Pull up the sheet → **Start over (demo)** → rerun setup quickly. It takes about 20 s. |
 | Pip dies early (extra skip) | Fine, go to the death beat. The story still works. |
+| A sound is too loud or wrong | Flip the silent switch and keep going. Haptics still work. |
 | Permission prompt doesn't appear | Motion was already allowed. Say "already allowed" and continue. |
 
 ---
 
 ## 4. Pre-show checklist
 
-- [ ] In the yard: pull up the sheet → **Start over (demo)**. You should be on "Plant a wish".
+- [ ] In the yard: pull up the sheet → **Start over (demo)**. Force-quit and reopen: you should see the welcome screen (it shows once per launch), then "Plant a wish" after Start.
 - [ ] Want the real iOS Motion prompt on stage? **Reinstall the app** to reset the permission, the night before, not on stage.
 - [ ] Brightness at max, **Do Not Disturb** on, **Auto-Lock: Never**
-- [ ] Ringer and volume up, **System Haptics** on (Settings → Sounds & Haptics)
+- [ ] **Ringer switch on** (the yard sounds respect silent mode) and volume up, **System Haptics** on (Settings → Sounds & Haptics)
 - [ ] Phone charged and on a charger until you walk up
 - [ ] Josh's Mac awake and on the same Wi-Fi, with Metro running (check the app loads)
 - [ ] Hotspot ready as the Wi-Fi backup
