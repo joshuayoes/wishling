@@ -1,15 +1,37 @@
 # Wishling
 
+<p align="center">
+  <img src="docs/images/welcome.jpg" width="320" alt="Wishling welcome screen: Pip waving at the garden gate">
+</p>
+
 **Turn a New Year's resolution into a little pet.** You plant a wish ("walk 10,000 steps a day"), an egg hatches into **Pip**, and Pip lives or dies by whether you keep it. Keep the wish and Pip thrives. Break it and Pip wilts, dies, gets a grave, and the *Backyard Gazette* runs an obituary you can share.
 
 Built in one day for a live Expo challenge by team **No Sleep Til Tokens** (Josh + Carter). iOS first; Android is untested.
 
 **Core loop:** plant a wish → Pip hatches in a 3D backyard → walk (or check in) to feed Pip → play in the yard → each day is judged → miss too many and Pip dies → grave → Gazette → share → make a new wish.
 
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/shot-plant-a-wish.jpg" width="200" alt="Plant a wish"><br><sub><b>1. Plant a wish</b><br>The camera starts on the egg</sub></td>
+    <td align="center"><img src="docs/images/shot-connect.jpg" width="200" alt="Connect your walk"><br><sub><b>2. Connect your walk</b><br>Only asks for what the wish needs</sub></td>
+    <td align="center"><img src="docs/images/shot-hatch.jpg" width="200" alt="Egg hatching"><br><sub><b>3. Hatch</b><br>The wish decides the species</sub></td>
+    <td align="center"><img src="docs/images/shot-yard-thriving.jpg" width="200" alt="Thriving yard"><br><sub><b>4. The yard</b><br>Thriving: steps feed Pip</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/shot-yard-fading.jpg" width="200" alt="Fading pet"><br><sub><b>5. Fading</b><br>A "stop drinking soda" Wish Sprout</sub></td>
+    <td align="center"><img src="docs/images/shot-grave.jpg" width="200" alt="Grave"><br><sub><b>6. Gone</b><br>The grave comes first</sub></td>
+    <td align="center"><img src="docs/images/shot-gazette.jpg" width="200" alt="Backyard Gazette obituary"><br><sub><b>7. The Backyard Gazette</b><br>An obituary you can share</sub></td>
+    <td></td>
+  </tr>
+</table>
+
 ---
 
 ## Contents
 
+- [Screenshots](#screenshots)
 - [Quick start](#quick-start)
 - [Run it on your iPhone](#run-it-on-your-iphone)
 - [Daily commands](#daily-commands)
